@@ -3,13 +3,16 @@ const { PrismaClient } = require('@prisma/client');
 
 const prisma = new PrismaClient();
 
-// Match your initialProjects array structure (use the IDs 1-5)
+// Match your initialProjects array structure (use the IDs 1-8)
 const projectsToSeed = [
   { id: 1, name: "FlexspotFF" },
-  { id: 2, name: "Schedule I XP Adjuster" },
-  { id: 3, name: "Schedule I Larger Money Stacks" },
-  { id: 4, name: "FF Season Stats" },
-  { id: 5, name: "PassMan" },
+  { id: 2, name: "Sleeper Roster Tracker" },
+  { id: 3, name: "Schedule I XP Adjuster" },
+  { id: 4, name: "Schedule I Larger Money Stacks" },
+  { id: 5, name: "FF Season Stats" },
+  { id: 6, name: "PassMan" },
+  { id: 7, name: "Strong Workout Tracker" },
+  { id: 8, name: "Lumaurel" },
   // Add other static project details here if you added them to the Project model
   // e.g., iconUrl: "/flexspotff.svg", description: "..."
 ];

@@ -3,10 +3,11 @@
 import type React from "react"
 import { Trophy, ExternalLink } from "lucide-react"
 import { FaGithub, FaPython, FaReact, FaDocker, FaAws } from "react-icons/fa"
-import { SiTypescript, SiPostgresql, SiGraphql, SiPrisma, SiCypress, SiMongodb } from "react-icons/si"
+import { SiTypescript, SiPostgresql, SiGraphql, SiPrisma, SiMongodb, SiRemix, SiRust, SiVitest, SiGithubactions } from "react-icons/si"
 import { TbBrandCSharp, TbBrandNextjs } from "react-icons/tb"
 import Image from 'next/image'
 import { VscGraphScatter } from "react-icons/vsc"
+import { LuDumbbell } from "react-icons/lu"
 import { RiLockPasswordLine } from "react-icons/ri";
 import {
   HoverCard,
@@ -51,19 +52,17 @@ export const initialProjects: Project[] = [
     order: 1,
     name: "FlexspotFF",
     icon: <Image src="/flexspotff.svg" alt="Flexspotff Icon" width={30} height={30} />,
-    shortDescription: "A full-stack fantasy football minigame and league statistics website.",
+    shortDescription: "Open source contributor to a fantasy football site. Added the Locks Challenge, DFS Survivor and Parlay Challenge games.",
     githubUrl: "https://github.com/chrisparsons83/flexspotff",
     projectLink: "https://www.flexspotff.com/",
-    techStack: ["React", "TypeScript", "PostgreSQL", "GraphQL", "Prisma ORM", "Cypress", "Docker", "AWS"],
+    techStack: ["React", "TypeScript", "Remix", "PostgreSQL", "Prisma ORM", "Vitest"],
     techStackIcons: [
       <FaReact className="h-8 w-8 text-[#61DAFB]" />,
       <SiTypescript className="h-8 w-8 text-[#3178C6]" />,
+      <SiRemix className="h-8 w-8" />,
       <SiPostgresql className="h-8 w-8 text-[#0064a5]" />,
-      <SiGraphql className="h-8 w-8 text-[#E10098]" />,
       <SiPrisma className="h-8 w-8 text-[#000000]" />,
-      <SiCypress className="h-8 w-8 text-[#5B7444]" />,
-      <FaDocker className="h-8 w-8 text-[#0DB7ED]" />,
-      <FaAws className="h-8 w-8 text-[#FF9900]" />
+      <SiVitest className="h-8 w-8 text-[#6E9F18]" />,
     ],
   },
   {
@@ -71,7 +70,7 @@ export const initialProjects: Project[] = [
     order: 2,
     name: "Sleeper Roster Tracker",
     icon: <Image src="/sleeper-roster-tracker.jpeg" alt="Sleeper Roster Tracker Icon" width={30} height={30} />,
-    shortDescription: "A website displays player aquisition methods for a users fantasy football roster.",
+    shortDescription: "A website that shows how each player on a fantasy football roster was acquired.",
     githubUrl: "https://github.com/apatel78/SleeperRosterTracker",
     projectLink: "https://dynastyrostertracker-apatel78s-projects.vercel.app/",
     techStack: ["Next.js", "TypeScript", "Vercel"],
@@ -99,7 +98,7 @@ export const initialProjects: Project[] = [
     order: 4,
     name: "Schedule I Larger Money Stacks",
     icon: <Image src="/larger-money-stacks.svg" alt="Money Stacks Icon" width={30} height={30} />,
-    shortDescription: "A mod for the game Schedule I that raises the maximum amount of money per stack to 999,999.",
+    shortDescription: "A mod for the game Schedule I that raises the maximum amount of money per stack to 99,999.",
     githubUrl: "https://github.com/apatel78/ScheduleI_LargerMoneyStacks",
     projectLink: "https://www.nexusmods.com/schedule1/mods/605",
     techStack: ["C#"],
@@ -132,6 +131,36 @@ export const initialProjects: Project[] = [
       <SiMongodb className="h-8 w-8 text-[#00684a]" />,
       <FaDocker className="h-8 w-8 text-[#0DB7ED]" />,
       <FaAws className="h-8 w-8 text-[#FF9900]" />
+    ],
+  },
+  {
+    id: 7,
+    order: 7,
+    name: "Strong Workout Tracker",
+    icon: <LuDumbbell className="h-5 w-5" />,
+    shortDescription: "A daily pipeline that pulls my workouts from the Strong app and publishes my latest and best sets.",
+    githubUrl: "https://github.com/apatel78/Strong-Workout-Tracking",
+    techStack: ["Python", "GitHub Actions"],
+    techStackIcons: [
+      <FaPython className="h-8 w-8 text-[#306998]" />,
+      <SiGithubactions className="h-8 w-8 text-[#2088FF]" />,
+    ],
+  },
+  {
+    id: 8,
+    order: 8,
+    name: "Lumaurel",
+    icon: <Image src="/lumaurel.svg" alt="Lumaurel Icon" width={30} height={30} />,
+    shortDescription: "A self-hosted finance app that syncs bank, card, loan and investment accounts.",
+    githubUrl: "https://github.com/apatel78/Lumaurel",
+    techStack: ["Rust", "React", "TypeScript", "PostgreSQL", "Docker", "AWS"],
+    techStackIcons: [
+      <SiRust className="h-8 w-8" />,
+      <FaReact className="h-8 w-8 text-[#61DAFB]" />,
+      <SiTypescript className="h-8 w-8 text-[#3178C6]" />,
+      <SiPostgresql className="h-8 w-8 text-[#0064a5]" />,
+      <FaDocker className="h-8 w-8 text-[#0DB7ED]" />,
+      <FaAws className="h-8 w-8 text-[#FF9900]" />,
     ],
   },
 ].sort((a, b) => b.id - a.id);

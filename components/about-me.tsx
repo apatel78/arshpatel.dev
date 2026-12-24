@@ -1,4 +1,5 @@
 import Image from "next/image"
+import ProfileLinks from "@/components/profile-links"
 
 export default function AboutMe() {
   return (
@@ -19,17 +20,19 @@ export default function AboutMe() {
             <p className="text-muted-foreground mb-4">Software Engineer</p>
             <div className="space-y-4">
               <p>
-                Welcome to my personal portfolio! I'm Arsh, a software engineer at ZF and an alum of the University of Michigan. 
+                I'm Arsh, a software engineer who works in C++ and across the full stack. I spent more than three years at ZF
+                building safety-critical vehicle communication software, along with the web tools and test automation
+                engineers used to ship it.
               </p>
               <p>
-              I enjoy creating all kinds of things from websites and video game mods to interactive football statistic graphs. 
-              As a big fantasy football fan, I designed this portfolio to resemble the look and feel of Sleeper.app.
+                Lately I've been building Lumaurel, a self-hosted personal finance app in Rust and React, and contributing
+                new games to FlexspotFF, an open source fantasy football site.
               </p>
               <p>
-              In the Skills section, you'll find a lineup interface that mimics a fantasy football roster. You can drag and drop your skills into different positions, building your ideal "starting lineup" of strengths.
-              On the Projects page, the format resembles a fantasy football standings table. You're invited to rank each project, 
-              and your rankings contribute to a global leaderboard that reflects the community's collective preferences.
+                I'm a big fantasy football fan, so this site is styled after Sleeper. Set your own lineup of my skills, or rank my
+                projects to add your vote to the global standings.
               </p>
+              <ProfileLinks />
             </div>
           </div>
         </div>
@@ -40,13 +43,15 @@ export default function AboutMe() {
           <div>
             <div className="flex justify-between items-start mb-1">
               <h3 className="font-medium text-foreground">Software Engineer</h3>
-              <span className="text-primary text-sm">Jan 2023 - Present</span>
+              <span className="text-primary text-sm">Jan 2023 - Sep 2026</span>
             </div>
             <p className="text-sm text-muted-foreground mb-2">ZF</p>
-            <p className="text-sm">
-            At ZF, I developed the communication module for Ford's braking software and improved efficiency by building an internal web tool that combined multiple apps. 
-            I automated regression testing using Python to eliminate manual script creation and integrated AUTOSAR standards into embedded C code for future vehicle models. 
-            </p>
+            <ul className="text-sm list-disc pl-5 space-y-1">
+              <li>Owned the core communication codebase: real-time C++ that synchronizes data between safety-critical software modules.</li>
+              <li>Maintained the network validation layer, using checksums and sequence tracking to catch corrupted, stale or missing data on 1-500 ms channels.</li>
+              <li>Built a full-stack engineering platform with React, Node.js, GraphQL and PostgreSQL that saves 5,000 engineering hours a year across two teams.</li>
+              <li>Built a test automation framework, including automatic test generation, used to eliminate regression defects across 9 engineering teams.</li>
+            </ul>
           </div>
 
           <div>
@@ -60,10 +65,19 @@ export default function AboutMe() {
                 <span className="text-primary text-sm">May 2021 - Sep 2021</span>
               </div>
             </div>
-            <p className="text-sm">
-             I developed and rolled out a Jenkins-based CI/CD pipeline running night-time integration tests on a virtualized ECU environment, which helped detect issues earlier and improved test coverage. 
-             Additionally, I designed and implemented a Python GUI that interfaces with tools like Windchill and Git to automate the release and code review process.          
-            </p>
+            <ul className="text-sm list-disc pl-5 space-y-1">
+              <li>Built a Python CI/CD pipeline that ran virtual ECU builds and tests from Git commits overnight, cutting debugging cycles by 50%.</li>
+              <li>Cut code review preparation time by 50% with a workflow tool connecting Git, PTC Integrity and Jenkins.</li>
+              <li>Developed a Python flashing tool with a simplified factory interface, so ECUs from a canceled contract could be safely reused.</li>
+            </ul>
+          </div>
+
+          <div>
+            <div className="flex justify-between items-start mb-1">
+              <h3 className="font-medium text-foreground">B.S. in Computer Science Engineering</h3>
+              <span className="text-primary text-sm">Dec 2022</span>
+            </div>
+            <p className="text-sm text-muted-foreground">University of Michigan</p>
           </div>
 
         </div>

@@ -8,8 +8,8 @@ import { Analytics } from "@vercel/analytics/react"
 const inter = Inter({ subsets: ["latin"] })
 
 export const metadata = {
-  title: "Arsh Patel | Portfolio",
-  description: "Personal portfolio website of Arsh Patel",
+  title: "Arsh Patel | Software Engineer",
+  description: "Arsh Patel is a software engineer working in C++ and full-stack web development.",
 }
 
 export default function RootLayout({
