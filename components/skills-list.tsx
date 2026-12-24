@@ -4,7 +4,7 @@ import type React from "react"
 import { Code, Database, Cloud, Component, Save, RefreshCw } from "lucide-react"
 import { FaAws, FaDocker, FaJenkins, FaReact } from "react-icons/fa"
 import {IoLogoVercel} from "react-icons/io5"
-import { SiPostgresql, SiGraphql, SiMysql, SiPrisma, SiMongodb, SiTypescript, SiPython, SiCplusplus, SiR, SiVectorlogozone, SiFlask, SiCypress, SiJira } from "react-icons/si"
+import { SiPostgresql, SiGraphql, SiMysql, SiPrisma, SiMongodb, SiTypescript, SiPython, SiCplusplus, SiR, SiVectorlogozone, SiFlask, SiCypress, SiJira, SiKubernetes, SiRemix, SiRust } from "react-icons/si"
 import { TbBrandCSharp, TbBrandNextjs } from "react-icons/tb"
 import { VscCircuitBoard } from "react-icons/vsc"
 import Image from "next/image"
@@ -15,7 +15,8 @@ interface Skill {
   id: number
   name: string
   category: string
-  proficiency: number
+  lineupOrder: number // Higher goes first in the default lineup. Not shown.
+  usedIn?: string
   logo: React.ReactNode
   position?: 'starter' | 'flex' | 'bench'
 }
@@ -76,9 +77,7 @@ const SkillRow = ({
     </div>
     <div className="flex-grow">
       <p className="font-semibold text-foreground">{skill.name}</p>
-    </div>
-    <div className="text-right ml-4">
-      <p className="font-medium text-foreground">{skill.proficiency}<span className="text-xs text-foreground">%</span></p>
+      {skill.usedIn && <p className="text-xs text-muted-foreground">{skill.usedIn}</p>}
     </div>
   </div>
 );
@@ -86,34 +85,37 @@ const SkillRow = ({
 export default function SkillsList() {
   const skills: Skill[] = [
     // QB
-    { id: 1, name: "Vercel", category: "Cloud and DevOps", proficiency: 90, logo: <IoLogoVercel className="h-8 w-8 text-[#000000]" /> },
-    { id: 2, name: "AWS", category: "Cloud and DevOps", proficiency: 90, logo: <FaAws className="h-8 w-8 text-[#FF9900]" /> },
-    { id: 3, name: "Docker", category: "Cloud and DevOps", proficiency: 90, logo: <FaDocker className="h-8 w-8 text-[#0DB7ED]" /> },
-    { id: 4, name: "Jenkins", category: "Cloud and DevOps", proficiency: 60, logo: <FaJenkins className="h-8 w-8 text-[#D6B588]" /> },
+    { id: 1, name: "Vercel", category: "Cloud and DevOps", lineupOrder: 70, usedIn: "Sleeper Roster Tracker, this site", logo: <IoLogoVercel className="h-8 w-8 text-[#000000]" /> },
+    { id: 2, name: "AWS", category: "Cloud and DevOps", lineupOrder: 95, usedIn: "ZF, Lumaurel", logo: <FaAws className="h-8 w-8 text-[#FF9900]" /> },
+    { id: 3, name: "Docker", category: "Cloud and DevOps", lineupOrder: 90, usedIn: "ZF, Lumaurel", logo: <FaDocker className="h-8 w-8 text-[#0DB7ED]" /> },
+    { id: 23, name: "Kubernetes", category: "Cloud and DevOps", lineupOrder: 85, usedIn: "ZF", logo: <SiKubernetes className="h-8 w-8 text-[#326CE5]" /> },
+    { id: 4, name: "Jenkins", category: "Cloud and DevOps", lineupOrder: 60, usedIn: "ZF", logo: <FaJenkins className="h-8 w-8 text-[#D6B588]" /> },
 
     //RB
-    { id: 5, name: "PostgreSQL", category: "Databases and Query", proficiency: 90, logo: <SiPostgresql className="h-8 w-8 text-[#0064a5]" /> }, 
-    { id: 6, name: "GraphQL", category: "Databases and Query", proficiency: 90, logo: <SiGraphql className="h-8 w-8 text-[#E10098]" /> },
-    { id: 7, name: "MySQL", category: "Databases and Query", proficiency: 85, logo: <SiMysql className="h-8 w-8 text-[#F29111]" /> }, 
-    { id: 8, name: "Prisma ORM", category: "Databases and Query", proficiency: 85, logo: <SiPrisma className="h-8 w-8 text-[#000000]" /> },
-    { id: 9, name: "MongoDB", category: "Databases and Query", proficiency: 70, logo: <SiMongodb className="h-8 w-8 text-[#00684a]" /> },
+    { id: 5, name: "PostgreSQL", category: "Databases and Query", lineupOrder: 95, usedIn: "ZF, Lumaurel, FlexspotFF", logo: <SiPostgresql className="h-8 w-8 text-[#0064a5]" /> }, 
+    { id: 6, name: "GraphQL", category: "Databases and Query", lineupOrder: 90, usedIn: "ZF", logo: <SiGraphql className="h-8 w-8 text-[#E10098]" /> },
+    { id: 7, name: "MySQL", category: "Databases and Query", lineupOrder: 60, logo: <SiMysql className="h-8 w-8 text-[#F29111]" /> }, 
+    { id: 8, name: "Prisma ORM", category: "Databases and Query", lineupOrder: 85, usedIn: "FlexspotFF, this site", logo: <SiPrisma className="h-8 w-8 text-[#000000]" /> },
+    { id: 9, name: "MongoDB", category: "Databases and Query", lineupOrder: 70, usedIn: "PassMan", logo: <SiMongodb className="h-8 w-8 text-[#00684a]" /> },
 
     //WR
-    { id: 10, name: "C", category: "Languages", proficiency: 95, logo: <Image src="/c.svg" alt="C Logo" width={32} height={32} /> },
-    { id: 11, name: "TypeScript & JavaScript", category: "Languages", proficiency: 90, logo: <SiTypescript className="h-8 w-8 text-[#3178C6]" /> },
-    { id: 12, name: "Python", category: "Languages", proficiency: 90, logo: <SiPython className="h-8 w-8 text-[#306998]" /> },
-    { id: 13, name: "C++", category: "Languages", proficiency: 90, logo: <SiCplusplus className="h-8 w-8 text-[#044F88]" /> },
-    { id: 14, name: "C#", category: "Languages", proficiency: 70, logo: <TbBrandCSharp className="h-8 w-8 text-[#9b4993]" /> },
-    { id: 15, name: "R", category: "Languages", proficiency: 70, logo: <SiR className="h-8 w-8 text-[#276DC2]" /> },
-    { id: 16, name: "Verilog", category: "Languages", proficiency: 60, logo: <VscCircuitBoard className="h-8 w-8 text-[#f89820]" /> },
+    { id: 10, name: "C", category: "Languages", lineupOrder: 75, logo: <Image src="/c.svg" alt="C Logo" width={32} height={32} /> },
+    { id: 11, name: "TypeScript & JavaScript", category: "Languages", lineupOrder: 94, usedIn: "ZF, Lumaurel, FlexspotFF", logo: <SiTypescript className="h-8 w-8 text-[#3178C6]" /> },
+    { id: 12, name: "Python", category: "Languages", lineupOrder: 93, usedIn: "ZF, Strong Workout Tracker", logo: <SiPython className="h-8 w-8 text-[#306998]" /> },
+    { id: 13, name: "C++", category: "Languages", lineupOrder: 95, usedIn: "ZF", logo: <SiCplusplus className="h-8 w-8 text-[#044F88]" /> },
+    { id: 24, name: "Rust", category: "Languages", lineupOrder: 92, usedIn: "Lumaurel", logo: <SiRust className="h-8 w-8" /> },
+    { id: 14, name: "C#", category: "Languages", lineupOrder: 70, usedIn: "Schedule I mods", logo: <TbBrandCSharp className="h-8 w-8 text-[#9b4993]" /> },
+    { id: 15, name: "R", category: "Languages", lineupOrder: 50, logo: <SiR className="h-8 w-8 text-[#276DC2]" /> },
+    { id: 16, name: "Verilog", category: "Languages", lineupOrder: 50, logo: <VscCircuitBoard className="h-8 w-8 text-[#f89820]" /> },
 
     //TE
-    { id: 17, name: "React", category: "Frameworks and Tools", proficiency: 90, logo: <FaReact className="h-8 w-8 text-[#61DAFB]" /> },
-    { id: 18, name: "Next.js", category: "Frameworks and Tools", proficiency: 90, logo: <TbBrandNextjs className="h-8 w-8 test-[e91e63]" /> },
-    { id: 19, name: "Vector Tools", category: "Frameworks and Tools", proficiency: 80, logo: <SiVectorlogozone className="h-8 w-8 text-[#68A063]" /> },
-    { id: 20, name: "Flask", category: "Frameworks and Tools", proficiency: 75, logo: <SiFlask className="h-8 w-8 text-[#000000]" /> },
-    { id: 21, name: "Cypress", category: "Frameworks and Tools", proficiency: 75, logo: <SiCypress className="h-8 w-8 text-[#5B7444]" /> },
-    { id: 22, name: "Jira", category: "Frameworks and Tools", proficiency: 75, logo: <SiJira className="h-8 w-8 text-[#0052CC]" /> },
+    { id: 17, name: "React", category: "Frameworks and Tools", lineupOrder: 95, usedIn: "ZF, Lumaurel, FlexspotFF", logo: <FaReact className="h-8 w-8 text-[#61DAFB]" /> },
+    { id: 18, name: "Next.js", category: "Frameworks and Tools", lineupOrder: 90, usedIn: "Sleeper Roster Tracker, this site", logo: <TbBrandNextjs className="h-8 w-8 test-[e91e63]" /> },
+    { id: 25, name: "Remix", category: "Frameworks and Tools", lineupOrder: 88, usedIn: "FlexspotFF", logo: <SiRemix className="h-8 w-8" /> },
+    { id: 19, name: "Vector Tools", category: "Frameworks and Tools", lineupOrder: 80, usedIn: "ZF", logo: <SiVectorlogozone className="h-8 w-8 text-[#68A063]" /> },
+    { id: 20, name: "Flask", category: "Frameworks and Tools", lineupOrder: 60, logo: <SiFlask className="h-8 w-8 text-[#000000]" /> },
+    { id: 21, name: "Cypress", category: "Frameworks and Tools", lineupOrder: 75, usedIn: "FlexspotFF", logo: <SiCypress className="h-8 w-8 text-[#5B7444]" /> },
+    { id: 22, name: "Jira", category: "Frameworks and Tools", lineupOrder: 60, logo: <SiJira className="h-8 w-8 text-[#0052CC]" /> },
   ];
 
   const groupedSkills = skills.reduce((acc, skill) => {
@@ -124,7 +126,7 @@ export default function SkillsList() {
   }, {} as Record<Category, Skill[]>);
 
   for (const category in groupedSkills) {
-    groupedSkills[category as Category].sort((a, b) => b.proficiency - a.proficiency);
+    groupedSkills[category as Category].sort((a, b) => b.lineupOrder - a.lineupOrder);
   }
 
   const [topSkills, setTopSkills] = useState<Skill[]>([]);
@@ -196,7 +198,7 @@ export default function SkillsList() {
     const flexibleSkills: Skill[] = flexibleSkillsCategories.flatMap(category => 
       groupedSkills[category]?.filter(skill => !newSelectedIds.has(skill.id)) ?? []
     );
-    flexibleSkills.sort((a, b) => b.proficiency - a.proficiency)
+    flexibleSkills.sort((a, b) => b.lineupOrder - a.lineupOrder)
       .slice(0, 3)
       .forEach(skill => addTopSkill(skill, true));
 
@@ -411,7 +413,7 @@ export default function SkillsList() {
       newSelectedIds.has(skill.id) && 
       !newFlexibleSlotIds.has(skill.id)
     );
-    dbSkills.sort((a, b) => b.proficiency - a.proficiency);
+    dbSkills.sort((a, b) => b.lineupOrder - a.lineupOrder);
     dbSkills.forEach(skill => addSkillToTop(skill));
     
     const langSkills = skills.filter(skill => 
@@ -419,7 +421,7 @@ export default function SkillsList() {
       newSelectedIds.has(skill.id) && 
       !newFlexibleSlotIds.has(skill.id)
     );
-    langSkills.sort((a, b) => b.proficiency - a.proficiency);
+    langSkills.sort((a, b) => b.lineupOrder - a.lineupOrder);
     langSkills.forEach(skill => addSkillToTop(skill));
     
     const frameworkSkills = skills.filter(skill => 
@@ -427,14 +429,14 @@ export default function SkillsList() {
       newSelectedIds.has(skill.id) && 
       !newFlexibleSlotIds.has(skill.id)
     );
-    frameworkSkills.sort((a, b) => b.proficiency - a.proficiency);
+    frameworkSkills.sort((a, b) => b.lineupOrder - a.lineupOrder);
     frameworkSkills.forEach(skill => addSkillToTop(skill));
     
     const flexSkills = skills.filter(skill => 
       newSelectedIds.has(skill.id) && 
       newFlexibleSlotIds.has(skill.id)
     );
-    flexSkills.sort((a, b) => b.proficiency - a.proficiency);
+    flexSkills.sort((a, b) => b.lineupOrder - a.lineupOrder);
     flexSkills.forEach(skill => addSkillToTop(skill, true));
     
     setTopSkills(newTopSkills);
@@ -478,7 +480,7 @@ export default function SkillsList() {
       const flexibleSkills: Skill[] = flexibleSkillsCategories.flatMap(category => 
         groupedSkills[category]?.filter(skill => !newSelectedIds.has(skill.id)) ?? []
       );
-      flexibleSkills.sort((a, b) => b.proficiency - a.proficiency)
+      flexibleSkills.sort((a, b) => b.lineupOrder - a.lineupOrder)
         .slice(0, 3)
         .forEach(skill => addTopSkill(skill, true));
 
@@ -611,7 +613,6 @@ export default function SkillsList() {
                 <h1 className="text-lg font-bold text-foreground uppercase">
                   My Skills
                 </h1>
-                <h2 className="text-lg font-bold text-foreground uppercase">Mastery</h2>
               </div>
               
               <div className="space-y-1" onClick={handleContainerClick}>
@@ -654,9 +655,8 @@ export default function SkillsList() {
               <div className="bg-card text-card-foreground rounded-lg p-4 md:p-6 md:w-1/2 h-fit">
                 <div className="flex justify-between items-center mb-3">
                   <h1 className="text-lg font-bold text-foreground uppercase">
-                    Currently Learning
+                    Bench
                   </h1>
-                  <h2 className="text-lg font-bold text-foreground uppercase">Mastery</h2>
                 </div>
                 <div className="space-y-1" onClick={handleContainerClick}>
                   {benchCategoryOrder.map(category => {
