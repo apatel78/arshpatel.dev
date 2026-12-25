@@ -1,13 +1,17 @@
+import type { Metadata } from "next"
 import SkillsList from "@/components/skills-list"
 import Tabs from "@/components/tabs"
-import ClientDataLoader from "@/components/client-data-loader"
 
-export default function Home() {
+export const metadata: Metadata = {
+  title: "Skills",
+  description: "Languages, frameworks and tools Arsh Patel works with, and where each was used.",
+}
+
+export default function SkillsPage() {
   return (
     <div className="container mx-auto px-4">
       <Tabs activeTab="skills" />
       <SkillsList />
-      <ClientDataLoader />
     </div>
   )
 }

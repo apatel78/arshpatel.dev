@@ -29,7 +29,6 @@
     "baseUrl": "."
   },
   "include": [
-    "prisma/**/*",
     ".next/types/**/*.ts",
     "**/*.ts",
     "**/*.tsx"
