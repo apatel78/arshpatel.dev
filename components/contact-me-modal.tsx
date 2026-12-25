@@ -2,6 +2,7 @@
 
 import type React from "react"
 import { useState, useRef, useEffect } from "react"
+import * as Dialog from "@radix-ui/react-dialog"
 import { X, Send } from "lucide-react"
 import { sendEmail } from "@/components/actions/sendEmail"
 
@@ -83,24 +84,21 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
     }
   }
 
-  const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget) {
-      onClose();
-    }
-  };
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70"
-      onClick={handleOverlayClick}
-    >
-      <div className="bg-card text-card-foreground rounded-xl max-w-md w-full max-h-[90vh] overflow-auto">
+    <Dialog.Root open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
+      <Dialog.Portal>
+      <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
+      <Dialog.Content
+        aria-describedby={undefined}
+        className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-xl bg-card text-card-foreground"
+      >
         <div className="sticky top-0 bg-card border-b border-border p-4 flex justify-between items-center">
           <div className="flex items-center">
-            <h2 className="text-xl font-bold text-foreground">Contact Me</h2>
+            <Dialog.Title className="text-xl font-bold text-foreground">Contact Me</Dialog.Title>
           </div>
           <button
             onClick={onClose}
+            aria-label="Close"
             disabled={isSubmitting}
             className="h-8 w-8 rounded-full flex items-center justify-center hover:bg-muted disabled:opacity-50"
           >
@@ -204,7 +202,8 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
             </form>
           )}
         </div>
-      </div>
-    </div>
+      </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }

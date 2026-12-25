@@ -85,7 +85,7 @@ const SkillRow = ({
 export default function SkillsList() {
   const skills: Skill[] = [
     // QB
-    { id: 1, name: "Vercel", category: "Cloud and DevOps", lineupOrder: 70, usedIn: "Sleeper Roster Tracker, this site", logo: <IoLogoVercel className="h-8 w-8 text-[#000000]" /> },
+    { id: 1, name: "Vercel", category: "Cloud and DevOps", lineupOrder: 70, usedIn: "Sleeper Roster Tracker, this site", logo: <IoLogoVercel className="h-8 w-8 text-black dark:text-white" /> },
     { id: 2, name: "AWS", category: "Cloud and DevOps", lineupOrder: 95, usedIn: "ZF, Lumaurel", logo: <FaAws className="h-8 w-8 text-[#FF9900]" /> },
     { id: 3, name: "Docker", category: "Cloud and DevOps", lineupOrder: 90, usedIn: "ZF, Lumaurel", logo: <FaDocker className="h-8 w-8 text-[#0DB7ED]" /> },
     { id: 23, name: "Kubernetes", category: "Cloud and DevOps", lineupOrder: 85, usedIn: "ZF", logo: <SiKubernetes className="h-8 w-8 text-[#326CE5]" /> },
@@ -95,7 +95,7 @@ export default function SkillsList() {
     { id: 5, name: "PostgreSQL", category: "Databases and Query", lineupOrder: 95, usedIn: "ZF, Lumaurel, FlexspotFF", logo: <SiPostgresql className="h-8 w-8 text-[#0064a5]" /> }, 
     { id: 6, name: "GraphQL", category: "Databases and Query", lineupOrder: 90, usedIn: "ZF", logo: <SiGraphql className="h-8 w-8 text-[#E10098]" /> },
     { id: 7, name: "MySQL", category: "Databases and Query", lineupOrder: 60, logo: <SiMysql className="h-8 w-8 text-[#F29111]" /> }, 
-    { id: 8, name: "Prisma ORM", category: "Databases and Query", lineupOrder: 85, usedIn: "FlexspotFF, this site", logo: <SiPrisma className="h-8 w-8 text-[#000000]" /> },
+    { id: 8, name: "Prisma ORM", category: "Databases and Query", lineupOrder: 85, usedIn: "FlexspotFF, this site", logo: <SiPrisma className="h-8 w-8 text-black dark:text-white" /> },
     { id: 9, name: "MongoDB", category: "Databases and Query", lineupOrder: 70, usedIn: "PassMan", logo: <SiMongodb className="h-8 w-8 text-[#00684a]" /> },
 
     //WR
@@ -110,10 +110,10 @@ export default function SkillsList() {
 
     //TE
     { id: 17, name: "React", category: "Frameworks and Tools", lineupOrder: 95, usedIn: "ZF, Lumaurel, FlexspotFF", logo: <FaReact className="h-8 w-8 text-[#61DAFB]" /> },
-    { id: 18, name: "Next.js", category: "Frameworks and Tools", lineupOrder: 90, usedIn: "Sleeper Roster Tracker, this site", logo: <TbBrandNextjs className="h-8 w-8 test-[e91e63]" /> },
+    { id: 18, name: "Next.js", category: "Frameworks and Tools", lineupOrder: 90, usedIn: "Sleeper Roster Tracker, this site", logo: <TbBrandNextjs className="h-8 w-8" /> },
     { id: 25, name: "Remix", category: "Frameworks and Tools", lineupOrder: 88, usedIn: "FlexspotFF", logo: <SiRemix className="h-8 w-8" /> },
     { id: 19, name: "Vector Tools", category: "Frameworks and Tools", lineupOrder: 80, usedIn: "ZF", logo: <SiVectorlogozone className="h-8 w-8 text-[#68A063]" /> },
-    { id: 20, name: "Flask", category: "Frameworks and Tools", lineupOrder: 60, logo: <SiFlask className="h-8 w-8 text-[#000000]" /> },
+    { id: 20, name: "Flask", category: "Frameworks and Tools", lineupOrder: 60, logo: <SiFlask className="h-8 w-8 text-black dark:text-white" /> },
     { id: 21, name: "Cypress", category: "Frameworks and Tools", lineupOrder: 75, usedIn: "FlexspotFF", logo: <SiCypress className="h-8 w-8 text-[#5B7444]" /> },
     { id: 22, name: "Jira", category: "Frameworks and Tools", lineupOrder: 60, logo: <SiJira className="h-8 w-8 text-[#0052CC]" /> },
   ];
