@@ -11,6 +11,7 @@ export default function SkillsPage() {
   return (
     <div className="container mx-auto px-4">
       <Tabs activeTab="skills" />
+      <h1 className="sr-only">Skills</h1>
       <SkillsList />
     </div>
   )

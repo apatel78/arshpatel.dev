@@ -6,7 +6,7 @@ export function StackList({ stack }: { stack: string[] }) {
   return (
     <ul className="flex flex-wrap gap-2" aria-label="Built with">
       {stack.map((item) => (
-        <li key={item} className="rounded-full bg-background px-2.5 py-1 text-xs text-muted-foreground">
+        <li key={item} className="rounded-full bg-background ring-1 ring-border px-2.5 py-1 text-xs text-muted-foreground">
           {item}
         </li>
       ))}

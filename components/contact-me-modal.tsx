@@ -34,6 +34,9 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
 
   const submissionTimestamps = useRef<number[]>([]);
 
+  // Whatever opened the form, so keyboard users return to it on close.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null)
+
   useEffect(() => {
     const intervalId = setInterval(() => {
       const now = Date.now();
@@ -90,6 +93,10 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
       <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
       <Dialog.Content
         aria-describedby={undefined}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          opener?.focus()
+        }}
         className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-xl bg-card text-card-foreground"
       >
         <div className="sticky top-0 bg-card border-b border-border p-4 flex justify-between items-center">

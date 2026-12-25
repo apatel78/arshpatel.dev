@@ -95,7 +95,7 @@ export default function SkillsList() {
     { id: 5, name: "PostgreSQL", category: "Databases and Query", lineupOrder: 95, usedIn: "ZF, Lumaurel, FlexspotFF", logo: <SiPostgresql className="h-8 w-8 text-[#0064a5]" /> }, 
     { id: 6, name: "GraphQL", category: "Databases and Query", lineupOrder: 90, usedIn: "ZF", logo: <SiGraphql className="h-8 w-8 text-[#E10098]" /> },
     { id: 7, name: "MySQL", category: "Databases and Query", lineupOrder: 60, logo: <SiMysql className="h-8 w-8 text-[#F29111]" /> }, 
-    { id: 8, name: "Prisma ORM", category: "Databases and Query", lineupOrder: 85, usedIn: "FlexspotFF, this site", logo: <SiPrisma className="h-8 w-8 text-black dark:text-white" /> },
+    { id: 8, name: "Prisma ORM", category: "Databases and Query", lineupOrder: 85, usedIn: "FlexspotFF", logo: <SiPrisma className="h-8 w-8 text-black dark:text-white" /> },
     { id: 9, name: "MongoDB", category: "Databases and Query", lineupOrder: 70, usedIn: "PassMan", logo: <SiMongodb className="h-8 w-8 text-[#00684a]" /> },
 
     //WR
@@ -610,9 +610,9 @@ export default function SkillsList() {
           <div className="flex flex-col md:flex-row md:justify-between md:gap-10">
             <div className="bg-card text-card-foreground rounded-lg p-4 md:p-6 mb-6 md:mb-0 md:w-1/2 h-fit">
               <div className="flex justify-between items-center mb-3">
-                <h1 className="text-lg font-bold text-foreground uppercase">
+                <h2 className="text-lg font-bold text-foreground uppercase">
                   My Skills
-                </h1>
+                </h2>
               </div>
               
               <div className="space-y-1" onClick={handleContainerClick}>
@@ -654,9 +654,9 @@ export default function SkillsList() {
             {Object.keys(groupedBenchSkills).length > 0 && (
               <div className="bg-card text-card-foreground rounded-lg p-4 md:p-6 md:w-1/2 h-fit">
                 <div className="flex justify-between items-center mb-3">
-                  <h1 className="text-lg font-bold text-foreground uppercase">
+                  <h2 className="text-lg font-bold text-foreground uppercase">
                     Bench
-                  </h1>
+                  </h2>
                 </div>
                 <div className="space-y-1" onClick={handleContainerClick}>
                   {benchCategoryOrder.map(category => {

@@ -12,7 +12,7 @@ export default function Tabs({ activeTab }: TabsProps) {
   ]
 
   return (
-    <div className="border-b border-[#242A3E] mb-6">
+    <div className="border-b border-border mb-6">
       <div className="flex overflow-x-auto">
         {tabs.map((tab) => (
           <Link
