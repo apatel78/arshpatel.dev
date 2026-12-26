@@ -32,6 +32,10 @@ export const profile = {
   github: "https://github.com/apatel78",
   linkedin: "https://www.linkedin.com/in/arsh-patel1/",
   resume: "/Resume_ArshPatel.pdf",
+  bio: [
+    "I'm Arsh, a software engineer who works in C++ and across the full stack. I spent more than three years at ZF building safety-critical vehicle communication software, along with the web tools and test automation engineers used to ship it.",
+    "Lately I've been building Lumaurel, a self-hosted personal finance app in Rust and React, and contributing new games to FlexspotFF, an open source fantasy football site.",
+  ],
 }
 
 export const featuredProjects: Project[] = [

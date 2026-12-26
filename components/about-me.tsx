@@ -1,6 +1,7 @@
 import Image from "next/image"
 import ProfileLinks from "@/components/profile-links"
 import FeaturedProjects from "@/components/projects/featured-projects"
+import { profile } from "@/lib/content"
 
 export default function AboutMe() {
   return (
@@ -20,15 +21,9 @@ export default function AboutMe() {
             <h1 className="text-2xl font-bold mb-2 text-primary dark:text-[#00E2C3]">Arsh Patel</h1>
             <p className="text-muted-foreground mb-4">Software Engineer</p>
             <div className="space-y-4">
-              <p>
-                I'm Arsh, a software engineer who works in C++ and across the full stack. I spent more than three years at ZF
-                building safety-critical vehicle communication software, along with the web tools and test automation
-                engineers used to ship it.
-              </p>
-              <p>
-                Lately I've been building Lumaurel, a self-hosted personal finance app in Rust and React, and contributing
-                new games to FlexspotFF, an open source fantasy football site.
-              </p>
+              {profile.bio.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
               <p>
                 I'm a big fantasy football fan, so this site is styled after Sleeper. You can even set your own
                 lineup of my skills.

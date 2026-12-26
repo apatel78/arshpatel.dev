@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss"
+import plugin from "tailwindcss/plugin"
 const config: Config = {
   darkMode: ["class"],
   content: [
@@ -60,7 +61,11 @@ const config: Config = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [
+    require("tailwindcss-animate"),
+    // Touch screens: pointer-coarse:hidden
+    plugin(({ addVariant }) => addVariant("pointer-coarse", "@media (pointer: coarse)")),
+  ],
 }
 
 export default config

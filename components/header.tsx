@@ -2,7 +2,9 @@
 
 import { useState } from "react"
 import Image from "next/image"
-import { FileText, MessageSquare } from "lucide-react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { FileText, Gamepad2, MessageSquare } from "lucide-react"
 import ContactMeModal from "@/components/contact-me-modal"
 import { ThemeToggleMenu } from "@/components/theme-toggle-menu"
 import { profile } from "@/lib/content"
@@ -10,6 +12,7 @@ import { profile } from "@/lib/content"
 const iconClass = "h-6 w-6 text-muted-foreground transition-colors hover:text-foreground"
 
 export default function Header() {
+  const playing = usePathname() === "/play"
   const [contactOpen, setContactOpen] = useState(false)
 
   return (
@@ -27,6 +30,15 @@ export default function Header() {
           <span className="sr-only"> on LinkedIn (opens in a new tab)</span>
         </a>
         <div className="flex items-center space-x-4">
+          {!playing && (
+            <Link
+              href="/play"
+              className="flex items-center gap-2 rounded bg-[#ffd166] px-3 py-1.5 font-bold text-[#0d1020] transition-colors hover:bg-[#ffe08a]"
+            >
+              <Gamepad2 className="h-5 w-5" aria-hidden />
+              Play
+            </Link>
+          )}
           <a href={profile.resume} download aria-label="Download resume" title="Download resume">
             <FileText className={iconClass} />
           </a>

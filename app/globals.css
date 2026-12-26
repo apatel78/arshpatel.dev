@@ -58,3 +58,18 @@
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 }
+
+/* The pixel look, used by the game and the buttons that open it. */
+@layer components {
+  .pixel-box {
+    @apply border-4 border-[#0d1020] bg-[#0b2b38] px-3 py-2 text-white;
+    box-shadow: inset 0 0 0 2px #00c9ae;
+  }
+  .pixel-shout {
+    text-shadow: 3px 3px 0 #0d1020, -3px 3px 0 #0d1020, 3px -3px 0 #0d1020, -3px -3px 0 #0d1020, 0 6px 0 #0d1020;
+  }
+  .pixel-button {
+    @apply border-4 border-[#0d1020] bg-[#ffd166] px-4 py-3 text-[#0d1020] hover:bg-[#ffe08a] focus-visible:outline focus-visible:outline-4 focus-visible:outline-white active:translate-y-0.5;
+    box-shadow: inset 0 -4px 0 #d79a2b, inset 0 3px 0 #fff0bd;
+  }
+}

@@ -1,12 +1,11 @@
 import type { Metadata } from "next"
-import GameLoader from "@/components/play/game-loader"
+import World from "@/components/play/world"
 
-// Hidden from search engines and not linked anywhere until the Day 5 launch.
 export const metadata: Metadata = {
   title: "Play",
-  robots: { index: false, follow: false },
+  description: "Walk around a pixel town to see my projects, or head to the stadium and play some football.",
 }
 
 export default function PlayPage() {
-  return <GameLoader />
+  return <World />
 }
