@@ -70,6 +70,27 @@ export const COVERAGE = {
   ballSpeed: 6.1, // running at the ball once it's thrown
 }
 
+// The quarterback running with the ball
+export const SCRAMBLE = {
+  speed: 7, // a burst faster than the defenders
+  tired: 4.8, // and what it fades to
+  fade: [2, 3.6], // seconds into the run
+  accel: 22,
+  chaseAccel: 13, // defenders can't turn as sharply, so a cut can shake them
+  lineSpeed: 4, // rushers, once they're off their blocks
+  notice: 0.95, // seconds before defenders leave their receivers
+  spyNotice: 0.1, // on hard, once they expect it
+  shed: 1.5, // seconds before the first blocked rusher gets loose
+  body: 0.7, // how close you can get to a blocker
+  tackle: 0.8, // yards
+  armTackle: 0.5, // by a rusher who is still blocked
+  // tires is how many seconds sooner your legs go, so moves are worth saving for when someone is close.
+  juke: { lasts: 0.22, speed: 9.5, fools: 2.3, dazed: 0.3, recharge: 1.8, tires: 0.7 }, // fools chasers within this many yards, who overrun it for this long
+  spin: { lasts: 0.45, speed: 0.75, dazed: 1.1, recharge: 1.8, tires: 0.35 }, // speed is a share of the usual; anyone who grabs you falls off
+  good: 5, // yards that make a scramble worth remembering
+  expected: { times: 2, of: 6 }, // good ones, out of the last few plays, before they expect it
+}
+
 // Each mode stays the same for the whole run. Easy shows who's open and has slower defenders. Hard is the full defense, with nothing to help you read it.
 // share is how many of all possible throws are good ones, from least to most.
 export const MODES = {

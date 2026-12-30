@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { DRIVE, PASSES, THROW, VIEW } from "./config"
+import { DRIVE, PASSES, SCORE, SCRAMBLE, THROW, VIEW } from "./config"
 import { applyPlay, newRun, pocketSeconds, situation, tick } from "./drive"
 import { ballInFlight, makeView, placeBubbles } from "./field-art"
 import { inTheLane, lookAt, readPass, resolvePass, settlePass } from "./pass"
 import { CALLS, type CallName, defendersAt } from "./coverage"
 import { callPlay, openness, playAt, setUp } from "./playcall"
 import { pocketAt } from "./pocket"
+import { makeMove, startScramble, stepScramble, yardsRun } from "./scramble"
 import { remember, type Caught, watched } from "./scout"
 import { pushRows, SPRITE, stride } from "./sprites"
 import { type Flight, PLAYS, playersOnPass, receiverAt } from "./routes"
@@ -407,5 +408,77 @@ describe("how players move", () => {
       expect(rows).toHaveLength(SPRITE.height)
       rows.forEach((row) => expect(row).toHaveLength(SPRITE.width))
     }
+  })
+})
+
+describe("the scramble", () => {
+  const far = [{ x: 0, z: 200 }]
+  const go = (defenders: { x: number; z: number }[], steer: { x: number; z: number }, { spy = false, goal = 75, blockers = [] as { x: number; z: number }[], seconds = 30 } = {}) => {
+    let run = startScramble({ x: 0, z: -5 }, { defenders, rushers: [], blockers, mode: "hard", spy })
+    for (let t = 0; t < seconds && !run.end; t += 1 / 60) run = stepScramble(run, steer, defenders, goal, 1 / 60)
+    return run
+  }
+
+  it("goes where it's steered, and stands still when it isn't", () => {
+    expect(go(far, { x: 0, z: 1 }, { seconds: 1 }).qb.z).toBeGreaterThan(0)
+    expect(go(far, { x: -1, z: 0 }, { seconds: 1 }).qb.x).toBeLessThan(-4)
+    expect(go(far, { x: 0, z: 0 }, { seconds: 1 }).qb).toMatchObject({ x: 0, z: -5 })
+  })
+  it("ends with a tackle, the sideline or a touchdown", () => {
+    const tackled = go([{ x: 0, z: 12 }], { x: 0, z: 1 })
+    expect(tackled.end).toBe("tackled")
+    expect(yardsRun(tackled, 75)).toBeLessThan(12)
+    expect(go(far, { x: 1, z: 0 }).end).toBe("out")
+    const score = go(far, { x: 0, z: 1 }, { goal: 9 })
+    expect(score.end).toBe("score")
+    expect(yardsRun(score, 9)).toBe(9)
+  })
+  it("gets caught sooner once they expect it", () => {
+    const from = [{ x: 9, z: 10 }]
+    expect(go(from, { x: 0, z: 1 }, { spy: true }).elapsed).toBeLessThan(go(from, { x: 0, z: 1 }).elapsed)
+  })
+  it("can't run through its own linemen", () => {
+    const run = go(far, { x: 0, z: 1 }, { blockers: [{ x: 0, z: -2 }], seconds: 0.6 })
+    expect(Math.hypot(run.qb.x, run.qb.z + 2)).toBeGreaterThanOrEqual(0.69)
+  })
+  it("scores yards and first downs without changing the passing streak", () => {
+    const before = { ...newRun(), streak: 3 }
+    const after = applyPlay(before, { kind: "run", yards: 11 })
+    expect(after).toMatchObject({ ballOn: 36, down: 1, toGo: 10, streak: 3, score: 11 * SCORE.perYard })
+    expect(applyPlay(before, { kind: "run", yards: -4 })).toMatchObject({ ballOn: 21, down: 2, toGo: 14, score: 0 })
+    expect(applyPlay({ ...before, ballOn: 95, toGo: 5 }, { kind: "run", yards: 5 }).touchdowns).toBe(1)
+  })
+})
+
+describe("juking and spinning", () => {
+  const facing = (at: { x: number; z: number }) => ({
+    ...startScramble({ x: 0, z: 5 }, { defenders: [at], rushers: [], blockers: [], mode: "hard" }),
+    notice: [0],
+  })
+  const play = (run: ReturnType<typeof startScramble>, seconds: number) => {
+    let next = run
+    for (let t = 0; t < seconds; t += 1 / 60) next = stepScramble(next, { x: 0, z: 1 }, [{ x: 0, z: 0 }], 75, 1 / 60)
+    return next
+  }
+
+  it("spins off a tackle, and leaves the tackler on the ground", () => {
+    expect(play(facing({ x: 0, z: 6.2 }), 0.3).end).toBe("tackled")
+    const spun = play(makeMove(facing({ x: 0, z: 6.2 }), "spin", 0), 0.3)
+    expect(spun.end).toBeNull()
+    expect(spun.defenders[0].down).toBe(true)
+  })
+  it("jukes the way it's told, or away from the closest chaser", () => {
+    expect(play(makeMove(facing({ x: 9, z: 9 }), "juke", 1), 0.2).qb.x).toBeGreaterThan(1)
+    expect(play(makeMove(facing({ x: 2, z: 7 }), "juke", 0), 0.2).qb.x).toBeLessThan(-1)
+  })
+  it("only fools defenders who are close", () => {
+    expect(makeMove(facing({ x: 0, z: 6.5 }), "juke", 1).defenders[0].dazed).toBeGreaterThan(0)
+    expect(makeMove(facing({ x: 0, z: 12 }), "juke", 1).defenders[0].dazed).toBeUndefined()
+  })
+  it("needs a moment between moves, and tires you out", () => {
+    const once = makeMove(facing({ x: 0, z: 30 }), "spin", 0)
+    expect(makeMove(once, "juke", 0)).toBe(once)
+    expect(once.tired).toBeGreaterThan(0)
+    expect(makeMove(play(once, SCRAMBLE.spin.recharge + 0.1), "juke", 0).move?.kind).toBe("juke")
   })
 })

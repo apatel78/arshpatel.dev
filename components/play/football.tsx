@@ -3,7 +3,7 @@
 import { type PointerEvent, useEffect, useRef, useState } from "react"
 import PlayArt from "./play-art"
 import { usePixelCanvas } from "./use-pixel-canvas"
-import { FIELD, GREEN_LASTS, type Mode, MODES, THROW, VIEW } from "@/lib/game/config"
+import { FIELD, GREEN_LASTS, type Mode, MODES, SCRAMBLE, THROW, VIEW } from "@/lib/game/config"
 import { defendersAt, isBlitz } from "@/lib/game/coverage"
 import { applyPlay, newRun, type PlayOutcome, pocketSeconds, type Run, situation, tick } from "@/lib/game/drive"
 import {
@@ -30,7 +30,9 @@ import { callPlay, playAt } from "@/lib/game/playcall"
 import { AGAINST, pocketAt } from "@/lib/game/pocket"
 import { type Flight, type Plan, PLAYS, playersOnPass, receiverAt } from "@/lib/game/routes"
 import { type Caught, remember, watched } from "@/lib/game/scout"
+import { makeMove, type Move, type Scramble, startScramble, stepScramble, yardsRun } from "@/lib/game/scramble"
 import { type Facing, makeSheet, type Sheet, stride, TEAMS } from "@/lib/game/sprites"
+import { QB_DEPTH, viewFor } from "@/lib/game/view"
 import { ballAt, hurryAt, type Point, throwTo } from "@/lib/game/throw"
 
 type Phase = "title" | "ready" | "live" | "result" | "over"
@@ -79,25 +81,36 @@ const BULK = 1.12 // how much wider they are than everyone else
 const watching = ({ mode, tape, seed, play }: { mode: Mode; tape: Caught[]; seed: number; play: number }) =>
   mode === "hard" ? watched(tape, playAt(seed, play)) : []
 
+/** On hard, whether they've seen enough good scrambles lately to expect another. */
+const expectsRun = ({ mode, legs }: { mode: Mode; legs: boolean[] }) => mode === "hard" && legs.filter(Boolean).length >= SCRAMBLE.expected.times
+
+const CLOSE = 1.5 // yards the camera stays behind a running quarterback
+const STICK = 45 // screen pixels of drag for a full-speed run
+
 const MODE_KEY = "fourth-and-arsh-mode"
 const bestKey = (mode: Mode) => `fourth-and-arsh-best-${mode}`
 const TIPS: Record<Mode, string[]> = {
-  easy: ["Tap to snap, then tap a green number", "Tap to snap. Throw before the bar runs out", "Tap to snap. Hold a number for a bullet"],
-  hard: ["Tap to snap, then tap an open receiver", "Tap to snap. Throw before the bar runs out", "Tap to snap. Hold a number for a bullet"],
+  easy: ["Tap to snap, then tap a green number", "Nobody open? Scramble and run for it", "Tap to snap. Hold a number for a bullet"],
+  hard: ["Tap to snap, then tap an open receiver", "Nobody open? Scramble and run for it", "Tap to snap. Hold a number for a bullet"],
 }
 const ENDINGS = { time: "THAT'S THE GAME", downs: "OUT OF DOWNS" }
 
 function resultText({ outcome, touchdown }: Result) {
   if (touchdown) return "TOUCHDOWN!"
   if (outcome.kind === "complete") return outcome.yards === 1 ? "1 YARD" : `${outcome.yards} YARDS`
+  if (outcome.kind === "run") {
+    const yards = Math.abs(outcome.yards)
+    return outcome.yards === 0 ? "NO GAIN" : `${outcome.yards < 0 ? "LOSS OF " : ""}${yards} ${yards === 1 ? "YARD" : "YARDS"}`
+  }
   if (outcome.kind === "incomplete") return (outcome.why ?? "incomplete").toUpperCase()
   return { sack: "SACKED!", intercepted: "PICKED OFF! -15 SEC" }[outcome.kind]
 }
 
 /** The smaller line under it: what the play was worth, or what the defense was doing. */
 function resultNote(before: Run, after: Run, { outcome, touchdown }: Result, defense: string) {
-  if (outcome.kind !== "complete") return `Defense: ${defense}`
+  if (outcome.kind !== "complete" && outcome.kind !== "run") return `Defense: ${defense}`
   const first = !touchdown && outcome.yards >= before.toGo ? "FIRST DOWN! " : ""
+  if (outcome.kind === "run") return first || after.score > before.score ? `${first}+${after.score - before.score}` : ""
   return `${first}+${after.score - before.score}${after.streak > 1 ? ` STREAK ${after.streak}` : ""}`
 }
 
@@ -110,11 +123,14 @@ export default function Football({ onExit }: { onExit: () => void }) {
     play: 0,
     time: 0, // since the snap
     clock: 0, // since the game opened, for animation
+    back: 0, // yards the camera is behind the quarterback
     facing: 0, // where the head is turning to, in radians
     looks: [] as Look[], // how open each receiver is
     bubbles: [] as Bubble[],
     trail: [] as { at: number; bubbles: Bubble[] }[], // where the numbers just were
     pass: null as Pass | null,
+    scramble: null as Scramble | null,
+    legs: [] as boolean[], // whether each of the last few plays was a good scramble
     spread: 1, // fixed at the snap, so turning the phone can't change a play
     plan: null as { key: string; plan: Plan } | null,
     mode: "easy" as Mode,
@@ -127,12 +143,14 @@ export default function Football({ onExit }: { onExit: () => void }) {
   const swipe = useRef<{ id: number; x: number; startX: number; startY: number } | null>(null)
   const skipping = useRef<number | null>(null) // the finger that went down on a result
   const endedAt = useRef(0)
+  const stick = useRef<{ id: number; x: number; y: number; toX: number; toY: number } | null>(null) // a finger steering a run
+  const calm = useRef(false) // no spinning view for anyone who asked for less motion
   const mouse = useRef<number | null>(null) // how far across the screen the mouse is, from 0 to 1
   const held = useRef(new Set<string>())
   const hudBox = useRef<HTMLDListElement>(null)
   const startButton = useRef<HTMLButtonElement>(null)
 
-  const [hud, setHud] = useState({ phase: "title" as Phase, run: newRun(), play: 0, text: "", note: "", art: 0, watch: [] as number[], caught: 0 })
+  const [hud, setHud] = useState({ phase: "title" as Phase, run: newRun(), play: 0, text: "", note: "", art: 0, watch: [] as number[], spy: false, scrambling: false, caught: 0 })
   const [best, setBest] = useState({ easy: 0, hard: 0 })
   const [mode, setMode] = useState<Mode>("easy")
   const [record, setRecord] = useState(false)
@@ -143,10 +161,11 @@ export default function Football({ onExit }: { onExit: () => void }) {
     const { phase, run, play, result, caught } = game.current
     // The scoreboard shows the result right away, while the field waits for the next play.
     const after = result ? applyPlay(run, result.outcome) : run
-    setHud({ phase, run: after, play, caught, watch: watching(game.current), art: playAt(game.current.seed, play), text: result ? resultText(result) : "", note: result ? resultNote(run, after, result, game.current.plan!.plan.defense.name) : "" })
+    setHud({ phase, run: after, play, caught, watch: watching(game.current), spy: expectsRun(game.current), scrambling: game.current.scramble !== null, art: playAt(game.current.seed, play), text: result ? resultText(result) : "", note: result ? resultNote(run, after, result, game.current.plan!.plan.defense.name) : "" })
   }
 
   useEffect(() => {
+    calm.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     art.current = { us: makeSheet(TEAMS.comets, true), them: makeSheet(TEAMS.foxes, true) }
     try {
       const saved = (key: Mode) => Number(localStorage.getItem(bestKey(key))) || 0
@@ -177,12 +196,12 @@ export default function Football({ onExit }: { onExit: () => void }) {
   const kickOff = () => {
     if (!settled()) return
     setRecord(false)
-    Object.assign(game.current, { phase: "ready", mode, run: newRun(), seed: Math.floor(Math.random() * 1e6), play: 0, time: 0, pass: null, result: null, caught: 0, facing: 0 })
+    Object.assign(game.current, { phase: "ready", mode, run: newRun(), seed: Math.floor(Math.random() * 1e6), play: 0, time: 0, pass: null, scramble: null, result: null, caught: 0, facing: 0 })
     sync()
   }
 
   const snap = () => {
-    Object.assign(game.current, { phase: "live", time: 0, pass: null, result: null, trail: [] })
+    Object.assign(game.current, { phase: "live", time: 0, pass: null, scramble: null, result: null, trail: [] })
     if (scene.current) game.current.spread = scene.current.view.spread
     hold.current = null
     sync()
@@ -222,13 +241,60 @@ export default function Football({ onExit }: { onExit: () => void }) {
   const letGo = () => {
     hold.current = null
     swipe.current = null
+    stick.current = null
+  }
+
+  const lineUp = (used: number, time: number) => {
+    const { plan, seed, play, phase } = game.current
+    const spread = phase === "live" || phase === "result" ? game.current.spread : scene.current!.view.spread
+    const blitz = isBlitz(plan!.plan.defense)
+    const breaker = (seed + play) % 4
+    const line = pocketAt(used, blitz ? -1 : breaker, time)
+    // On a narrow screen the line is squeezed like everything else.
+    const place = ({ x, z }: Point) => ({ x: x * (0.4 + spread * 0.6), z })
+    return { blockers: line.blockers.map(place), rushers: line.rushers.map(place), free: line.free, breaker, blitz }
+  }
+
+  /** Tuck the ball and run. */
+  const scramble = () => {
+    const now = game.current
+    if (now.phase !== "live" || now.pass || now.scramble || !now.plan || now.time < SETTLE) return
+    const { plan } = now.plan
+    const line = lineUp(Math.min(1, now.time / pocketSeconds(isBlitz(plan.defense))), now.time)
+    now.scramble = startScramble({ x: 0, z: -QB_DEPTH }, {
+      defenders: defendersAt(plan.receivers, plan.defense, now.time),
+      rushers: line.rushers,
+      blockers: line.blockers,
+      mode: now.mode,
+      loose: !line.blitz && line.free > 0 ? line.breaker : -1,
+      blitzers: plan.defense.jobs.flatMap((job, i) => (job.kind === "rush" ? [i] : [])),
+      spy: expectsRun(now),
+    })
+    letGo()
+    sync()
+  }
+
+  /** A juke or a spin, toward whichever side they're steering. */
+  const dodge = (kind: Move) => {
+    const now = game.current
+    if (now.phase === "live" && now.scramble) now.scramble = makeMove(now.scramble, kind, Math.abs(steering().x) > 0.3 ? steering().x : 0)
+  }
+
+  /** Which way the player is steering: x is right, z is downfield. */
+  const steering = (): Point => {
+    const on = (...names: string[]) => (names.some((name) => held.current.has(name)) ? 1 : 0)
+    const x = on("ArrowRight", "d") - on("ArrowLeft", "a")
+    const z = on("ArrowUp", "w") - on("ArrowDown", "s")
+    if (x || z || !stick.current) return { x, z }
+    return { x: (stick.current.toX - stick.current.x) / STICK, z: (stick.current.y - stick.current.toY) / STICK }
   }
 
   const finish = (outcome: PlayOutcome, landing: Point | null = null, receiver = -1, defender = -1) => {
     const now = game.current
-    const touchdown = outcome.kind === "complete" && now.run.ballOn + outcome.yards >= FIELD.length
+    const touchdown = (outcome.kind === "complete" || outcome.kind === "run") && now.run.ballOn + outcome.yards >= FIELD.length
     now.phase = "result"
     now.result = { outcome, receiver, defender, landing, touchdown, age: 0 }
+    now.legs = [...now.legs, outcome.kind === "run" && outcome.yards >= SCRAMBLE.good].slice(-SCRAMBLE.expected.of)
     if (outcome.kind === "complete") {
       now.caught += 1
       if (now.mode === "hard") now.tape = remember(now.tape, playAt(now.seed, now.play), receiver)
@@ -241,7 +307,7 @@ export default function Football({ onExit }: { onExit: () => void }) {
     const now = game.current
     now.run = applyPlay(now.run, now.result!.outcome)
     now.play += 1
-    Object.assign(now, { phase: now.run.over ? "over" : "ready", time: 0, pass: null, result: null, facing: 0 })
+    Object.assign(now, { phase: now.run.over ? "over" : "ready", time: 0, pass: null, scramble: null, result: null, facing: 0 })
     if (now.run.over) endedAt.current = performance.now()
     if (now.run.over && now.run.score > best[now.mode]) {
       setBest({ ...best, [now.mode]: now.run.score })
@@ -295,9 +361,14 @@ export default function Football({ onExit }: { onExit: () => void }) {
     const pocket = pocketSeconds(isBlitz(plan.defense))
     const time = now.time + (now.result ? Math.min(now.result.age, AFTER_CATCH) : 0)
     const landing = pass && (pass.settled.at < pass.flight.time ? ballAt(pass.flight, pass.settled.at) : pass.flight.target)
+    if (now.phase === "live" && now.scramble) {
+      now.scramble = stepScramble(now.scramble, steering(), defendersAt(plan.receivers, plan.defense, now.time), goal, seconds)
+      if (now.scramble.end) finish({ kind: "run", yards: yardsRun(now.scramble, goal) })
+    }
+    const { scramble: carry } = now
     const { receivers, defenders } = pass
       ? playersOnPass(plan, pass.flight, time - pass.flight.thrownAt)
-      : { receivers: plan.receivers.map((receiver) => receiverAt(receiver, time)), defenders: defendersAt(plan.receivers, plan.defense, time) }
+      : { receivers: plan.receivers.map((receiver) => receiverAt(receiver, time)), defenders: carry?.defenders ?? defendersAt(plan.receivers, plan.defense, time) }
 
     if (now.phase === "live") {
       if (pass && landing && now.time - pass.flight.thrownAt >= pass.settled.at) {
@@ -308,7 +379,7 @@ export default function Football({ onExit }: { onExit: () => void }) {
           result.kind === "complete" ? result.receiver : -1,
           result.kind === "intercepted" ? result.defender : -1,
         )
-      } else if (!pass && now.time >= pocket) {
+      } else if (!pass && !carry && now.time >= pocket) {
         finish({ kind: "sack" })
       }
     }
@@ -316,9 +387,20 @@ export default function Football({ onExit }: { onExit: () => void }) {
     // Look around: keys, the mouse near an edge, or a swipe. After a throw, watch the ball.
     const { turn } = view
     const overBubble = mouse.current !== null && now.bubbles.some(({ x }) => Math.abs(x - mouse.current! * width) < 14)
+    // On a run the camera goes with the quarterback, and closes in if it started further back.
+    if (carry) {
+      view.x = carry.qb.x
+      now.back += (Math.min(now.back, CLOSE) - now.back) * (1 - Math.exp(-seconds * 5))
+      view.behind = now.back - carry.qb.z
+      now.facing = Math.max(-0.45, Math.min(0.45, carry.qb.vx * 0.05))
+    } else {
+      now.back = viewFor(width / height).back
+      view.x = 0
+      view.behind = QB_DEPTH + now.back
+    }
     if (pass && landing) {
       now.facing = Math.atan2(landing.x, landing.z + view.behind)
-    } else if (now.phase === "ready" || now.phase === "live") {
+    } else if (!carry && (now.phase === "ready" || now.phase === "live")) {
       const on = (...names: string[]) => (names.some((name) => held.current.has(name)) ? 1 : 0)
       let push = on("ArrowRight", "d") - on("ArrowLeft", "a")
       if (mouse.current !== null && !hold.current && !overBubble) {
@@ -329,15 +411,19 @@ export default function Football({ onExit }: { onExit: () => void }) {
     }
     now.facing = Math.max(-turn, Math.min(turn, now.facing))
     view.yaw += (now.facing - view.yaw) * (1 - Math.exp(-seconds * (pass ? 5 : 14)))
-    view.eye += ((pass ? VIEW.watch : VIEW.eye) - view.eye) * (1 - Math.exp(-seconds * (pass ? 4 : 14)))
+    view.eye += ((pass ? VIEW.watch : (carry?.end === "tackled" ? 0.8 : VIEW.eye)) - view.eye) * (1 - Math.exp(-seconds * (pass ? 4 : 14)))
     if (now.phase === "title" || now.phase === "over") view.yaw = Math.sin(now.clock * 0.25) * 0.25
 
     // Draw, far to near
     const result = now.result
-    const party = result?.touchdown || (result?.outcome.kind === "complete" && result.outcome.yards >= 20)
-    const shake = result?.outcome.kind === "sack" && result.age < 0.35 ? Math.round(Math.sin(result.age * 80) * 4) : 0
+    const party = result?.touchdown || ((result?.outcome.kind === "complete" || result?.outcome.kind === "run") && result.outcome.yards >= 20)
+    const shake = (result?.outcome.kind === "sack" || carry?.end === "tackled") && result && result.age < 0.35 ? Math.round(Math.sin(result.age * 80) * 4) : 0
     const still = view.yaw
     view.yaw += shake / view.focal
+    if (carry?.move?.kind === "spin" && !calm.current) {
+      const share = 1 - carry.move.left / SCRAMBLE.spin.lasts
+      view.yaw += carry.move.side * share * Math.PI * 2
+    }
     drawField(ctx, view, crowd[Math.floor(now.clock * (party ? 8 : 2)) % 2], { ballOn: run.ballOn, toGo: run.toGo })
 
     const running = now.phase === "live" || (result !== null && result.age < AFTER_CATCH)
@@ -398,11 +484,14 @@ export default function Football({ onExit }: { onExit: () => void }) {
       }
       const ahead = pass
         ? playersOnPass(plan, pass.flight, time - pass.flight.thrownAt + 0.1).defenders[i]
-        : later[i]
-      const still = time < 0.5 || plan.defense.jobs[i].kind === "rush" ? "down" : "up"
+        : carry
+          ? { x: covering.x + carry.defenders[i].vx * 0.1, z: covering.z + carry.defenders[i].vz * 0.1 }
+          : later[i]
+      const still = time < 0.5 || (carry && carry.elapsed >= carry.notice[i]) || plan.defense.jobs[i].kind === "rush" ? "down" : "up"
       const step = gait(covering, ahead, i + 3)
       people.push({ z: spot.z, draw: () => {
-        if (dive > 0) drawTackled(ctx, view, them.left[1], spot.x, spot.z, (1 - dive) * 0.9)
+        if (carry?.defenders[i].down) drawTackled(ctx, view, them.left[1], spot.x, spot.z)
+        else if (dive > 0) drawTackled(ctx, view, them.left[1], spot.x, spot.z, (1 - dive) * 0.9)
         else drawPlayer(ctx, view, them[facing(spot, ahead, still)][step.frame], spot.x, spot.z, step.lift)
         if (result?.defender === i) drawBall(ctx, view, spot.x + 0.6, 1.1, spot.z, 0)
       } })
@@ -411,9 +500,8 @@ export default function Football({ onExit }: { onExit: () => void }) {
     // The pocket. After a throw it holds, so nobody arrives late.
     const thrown = pass ? pass.flight.thrownAt / pocket : 1
     const used = Math.min(1, now.time / pocket, Math.max(thrown, 0.7))
-    const breaker = (now.seed + now.play) % 4
-    const line = pocketAt(used, isBlitz(plan.defense) ? -1 : breaker, time)
-    const lane = 0.4 + view.spread * 0.6
+    const pocketed = lineUp(used, time)
+    const line = carry ? { ...pocketed, blockers: carry.blockers, rushers: carry.rushers, free: carry.shed.includes(0) ? 1 : 0 } : pocketed
     const rise = Math.min(1, now.time / 0.25)
     const tall = STANCE + (CROUCH - STANCE) * rise
     const lineman = (sheet: Sheet, facing: "up" | "down", { x, z }: Point, i: number, grow: number, loose: boolean) => {
@@ -421,14 +509,17 @@ export default function Football({ onExit }: { onExit: () => void }) {
       const step = stride(now.clock, running ? (loose ? 6 : 2) : 0, i)
       const pushing = running && !loose && now.time > 0.12
       const images = pushing ? (facing === "up" ? sheet.pushUp : sheet.pushDown) : sheet[facing]
-      people.push({ z, draw: () => drawPlayer(ctx, view, images[step.frame], x * lane, z, step.lift * (loose ? 1 : 0.4), tall * grow, (BULK * CROUCH) / tall) })
+      people.push({ z, draw: () => drawPlayer(ctx, view, images[step.frame], x, z, step.lift * (loose ? 1 : 0.4), tall * grow, (BULK * CROUCH) / tall) })
     }
     line.blockers.forEach((spot, i) => {
       // Whoever lost the rusher ends up on the ground.
-      if (line.free > 0.25 && AGAINST[breaker] === i) people.push({ z: spot.z, draw: () => drawTackled(ctx, view, us.right[0], spot.x * lane, spot.z) })
+      if (!line.blitz && line.free > 0.25 && AGAINST[line.breaker] === i) people.push({ z: spot.z, draw: () => drawTackled(ctx, view, us.right[0], spot.x, spot.z) })
       else lineman(us, "up", spot, i, 1, false)
     })
-    line.rushers.forEach((spot, i) => lineman(them, "down", spot, i + 5, RUSHING, line.free > 0 && i === breaker))
+    line.rushers.forEach((spot, i) => {
+      if (carry?.rushers[i].down) people.push({ z: spot.z, draw: () => drawTackled(ctx, view, them.left[1], spot.x, spot.z) })
+      else lineman(them, "down", spot, i + 5, RUSHING, carry ? carry.elapsed >= carry.shed[i] : !line.blitz && line.free > 0 && i === line.breaker)
+    })
     if (pass && !result) {
       const at = ballInFlight(pass.flight, now.time - pass.flight.thrownAt, pass.hands)
       if (project(view, at.x, at.y, at.z).scale) {
@@ -449,7 +540,7 @@ export default function Football({ onExit }: { onExit: () => void }) {
 
     // The receivers' bubbles. In easy mode their color shows who's open.
     const holding = now.phase === "live" && !pass ? hold.current : null
-    if (now.phase === "ready" || (now.phase === "live" && !pass)) {
+    if (now.phase === "ready" || (now.phase === "live" && !pass && !carry)) {
       if (now.phase === "live") now.looks = plan.receivers.map((_, i) => steadyLook(i, holding?.receiver === i && isBullet(holding)))
       now.bubbles = placeBubbles(view, receivers, Math.ceil(hudBottom() / screen.current.scale))
       now.trail = [...now.trail.filter(({ at }) => now.clock - at <= LATE), { at: now.clock, bubbles: now.bubbles }]
@@ -472,12 +563,23 @@ export default function Football({ onExit }: { onExit: () => void }) {
     // The hands draw back while a throw is held, and drop after it.
     const windUp = holding ? Math.min(1, (now.time - holding.since) / THROW.bulletHold) : 0
     const after = pass ? Math.max(0, 1 - (time - pass.flight.thrownAt) / 0.18) : windUp
-    const sway = now.phase === "live" ? Math.round(Math.sin(now.clock * 10)) : 0
+    const sway = now.phase === "live" ? Math.round(Math.sin(now.clock * (carry ? 20 : 10)) * (carry ? 4 : 1)) : 0
     drawHands(ctx, view, after, 0, !pass, sway)
     view.yaw = still
 
+    // On a run, how soon the next juke or spin is ready
+    if (now.phase === "live" && carry) {
+      const ready = 1 - carry.recharge / SCRAMBLE.juke.recharge
+      const bar = Math.round(Math.min(80, width * 0.34))
+      const x = Math.round((width - bar) / 2)
+      ctx.fillStyle = "#0d1020"
+      ctx.fillRect(x - 2, height - 9, bar + 4, 7)
+      ctx.fillStyle = ready >= 1 ? "#7fe9ff" : "#3a6f86"
+      ctx.fillRect(x, height - 7, Math.round(bar * ready), 3)
+    }
+
     // How long until the sack
-    if (now.phase === "live" && !pass) {
+    if (now.phase === "live" && !pass && !carry) {
       const left = 1 - now.time / pocket
       const bar = Math.round(Math.min(120, width * 0.5))
       const x = Math.round((width - bar) / 2)
@@ -514,7 +616,7 @@ export default function Football({ onExit }: { onExit: () => void }) {
     return trail.map((past) => nearest(past.bubbles)).reduce((best, next) => (next.gap < best.gap ? next : best), direct).receiver
   }
 
-  // Keyboard: Space snaps, 1 to 3 throw, arrows or A and D look around.
+  // Keyboard: Space snaps, 1 to 3 throw, C scrambles, arrows or WASD look around and run. On a run, Q jukes and E spins.
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (event.key === "Escape") return onExit()
@@ -528,11 +630,15 @@ export default function Football({ onExit }: { onExit: () => void }) {
         if (event.repeat) return
         if (now.phase === "ready") snap()
         else skip()
+      } else if (now.scramble && (name === "q" || name === "e")) {
+        if (!event.repeat) dodge(name === "q" ? "juke" : "spin")
       } else if (receiver >= 0) {
         // Like a tap, only for a receiver you can see
         if (!now.bubbles.some((bubble) => bubble.receiver === receiver)) return
-        if (!event.repeat && now.phase === "live" && now.time >= SETTLE && !now.pass && !hold.current) hold.current = { id: name, receiver, since: now.time }
-      } else if (["ArrowLeft", "ArrowRight", "a", "d"].includes(name)) {
+        if (!event.repeat && now.phase === "live" && now.time >= SETTLE && !now.pass && !now.scramble && !hold.current) hold.current = { id: name, receiver, since: now.time }
+      } else if (name === "c") {
+        if (!event.repeat) scramble()
+      } else if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d"].includes(name)) {
         event.preventDefault()
         held.current.add(name)
       }
@@ -571,6 +677,10 @@ export default function Football({ onExit }: { onExit: () => void }) {
         if (event.button !== 0 || (now.phase !== "ready" && now.phase !== "live")) return
         event.currentTarget.setPointerCapture(event.pointerId)
         ;(document.activeElement as HTMLElement | null)?.blur()
+        if (now.scramble) {
+          stick.current ??= { id: event.pointerId, x: event.clientX, y: event.clientY, toX: event.clientX, toY: event.clientY }
+          return
+        }
         const receiver = now.phase === "live" && now.time >= SETTLE && !now.pass && !hold.current ? bubbleAt(event) : -1
         if (receiver >= 0) hold.current = { id: event.pointerId, receiver, since: now.time, x: event.clientX }
         else swipe.current ??= { id: event.pointerId, x: event.clientX, startX: event.clientX, startY: event.clientY }
@@ -578,6 +688,11 @@ export default function Football({ onExit }: { onExit: () => void }) {
       onPointerMove={(event) => {
         const box = event.currentTarget.getBoundingClientRect()
         mouse.current = event.pointerType === "mouse" && !swipe.current ? (event.clientX - box.left) / box.width : null
+        if (stick.current?.id === event.pointerId) {
+          stick.current.toX = event.clientX
+          stick.current.toY = event.clientY
+          return
+        }
         const held = hold.current
         if (held?.id === event.pointerId && !isBullet(held) && Math.abs(event.clientX - held.x!) > SLIDE) {
           hold.current = null
@@ -596,6 +711,7 @@ export default function Football({ onExit }: { onExit: () => void }) {
           skipping.current = null
           skip()
         }
+        if (stick.current?.id === event.pointerId) stick.current = null
         if (hold.current?.id === event.pointerId) release()
         if (swipe.current?.id !== event.pointerId) return
         const { startX, startY } = swipe.current
@@ -605,6 +721,7 @@ export default function Football({ onExit }: { onExit: () => void }) {
       }}
       onPointerCancel={(event) => {
         if (skipping.current === event.pointerId) skipping.current = null
+        if (stick.current?.id === event.pointerId) stick.current = null
         if (hold.current?.id === event.pointerId || swipe.current?.id === event.pointerId) letGo()
       }}
     >
@@ -637,7 +754,7 @@ export default function Football({ onExit }: { onExit: () => void }) {
       )}
 
       {/* The play card stays up during the play, beside the scoreboard or under it on narrow screens. */}
-      {(phase === "ready" || phase === "live") && (
+      {(phase === "ready" || phase === "live") && !hud.scrambling && (
         <div className="pointer-events-none absolute left-3 top-[6.75rem] w-32 border-4 border-[#0d1020] lg:top-3 lg:w-52 [@media(max-height:480px)]:top-3 [@media(max-height:480px)]:w-32">
           <PlayArt play={hud.art} />
         </div>
@@ -659,6 +776,7 @@ export default function Football({ onExit }: { onExit: () => void }) {
             <p className="uppercase text-[#ffd166]">{PLAYS[hud.art].name}</p>
             <p>{TIPS[mode][hud.play] ?? "Tap to snap"}</p>
             {hud.watch.length > 0 && <p className="text-[#ff7d8a]">They&apos;re watching {hud.watch.map((i) => i + 1).join(" and ")}</p>}
+            {hud.spy && <p className="text-[#ff7d8a]">They expect you to run</p>}
           </div>
         )}
       </div>
@@ -674,6 +792,52 @@ export default function Football({ onExit }: { onExit: () => void }) {
         </button>
       )}
 
+      {/* The finger that taps it can stay down and drag to steer. */}
+      {phase === "live" && !hud.scrambling && (
+        <button
+          type="button"
+          tabIndex={-1}
+          onPointerDown={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            if (event.button !== 0) return
+            scramble()
+            if (!game.current.scramble) return
+            stick.current = { id: event.pointerId, x: event.clientX, y: event.clientY, toX: event.clientX, toY: event.clientY }
+            canvas.current?.parentElement?.setPointerCapture(event.pointerId)
+          }}
+          className="pixel-box absolute bottom-3 right-3 text-[10px] sm:text-xs"
+        >
+          Scramble<span className="pointer-coarse:hidden"> (C)</span>
+        </button>
+      )}
+      {phase === "live" && hud.scrambling && (
+        <div className="absolute bottom-3 right-3 flex flex-col gap-2 text-[10px] sm:flex-row sm:text-xs">
+          {(["juke", "spin"] as const).map((kind, i) => (
+            <button
+              key={kind}
+              type="button"
+              tabIndex={-1}
+              onPointerDown={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                if (event.button === 0) dodge(kind)
+              }}
+              className="pixel-box min-h-12 min-w-16 capitalize"
+            >
+              {kind}
+              <span className="pointer-coarse:hidden"> ({"QE"[i]})</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {phase === "live" && hud.scrambling && (
+        <p className="pixel-shout pointer-events-none absolute inset-x-0 text-center text-[10px] text-white sm:text-xs" style={{ top: hudBottom() }}>
+          <span className="pointer-coarse:hidden">WASD or arrows to run, Q to juke, E to spin</span>
+          <span className="hidden pointer-coarse:inline">Drag to run</span>
+        </p>
+      )}
+
       {(phase === "title" || phase === "over") && (
         <div className="absolute inset-0 flex touch-pan-y overflow-y-auto bg-[#0d1020]/60 p-3">
           <div className="pixel-box m-auto w-full max-w-md space-y-5 p-5 text-center [@media(max-height:480px)]:max-w-xl [@media(max-height:480px)]:space-y-2.5 [@media(max-height:480px)]:p-3">
@@ -683,11 +847,15 @@ export default function Football({ onExit }: { onExit: () => void }) {
                 <ul className="space-y-3 text-left [@media(max-height:480px)]:space-y-1.5 text-[10px] leading-relaxed sm:text-xs">
                   <li>1. Tap to snap the ball</li>
                   <li>2. Tap an open receiver&apos;s number, or hold it for a fast bullet</li>
-                  <li>3. Reach the yellow line within 4 tries</li>
-                  <li>{mode === "easy" ? "4. Green is open, yellow is risky, red is covered" : "4. No colors, and the defense learns your habits"}</li>
+                  <li>
+                    3. Nobody open? <span className="pointer-coarse:hidden">Press C and run. Q jukes, E spins</span>
+                    <span className="hidden pointer-coarse:inline">Tap Scramble and drag to run</span>
+                  </li>
+                  <li>4. Reach the yellow line within 4 tries</li>
+                  <li>{mode === "easy" ? "5. Green is open, yellow is risky, red is covered" : "5. No colors, and the defense learns your habits"}</li>
                 </ul>
                 <p className="text-[10px] leading-relaxed text-[#7fe9da] pointer-coarse:hidden">
-                  Keyboard: Space to snap, 1 2 3 to throw, arrows to look
+                  Keyboard: Space to snap, 1 2 3 to throw, C to scramble, WASD or arrows to look and run
                 </p>
                 <p className="text-[10px] leading-relaxed sm:text-xs [@media(max-height:480px)]:hidden">75 seconds. Score all you can.</p>
               </>

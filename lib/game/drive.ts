@@ -5,6 +5,7 @@ export type PlayOutcome =
   | { kind: "complete"; yards: number }
   | { kind: "incomplete"; why?: Miss }
   | { kind: "sack" }
+  | { kind: "run"; yards: number }
   | { kind: "intercepted" }
 
 export type RunEnd = "time" | "downs"
@@ -63,13 +64,16 @@ export function applyPlay(run: Run, play: PlayOutcome): Run {
 
   const room = FIELD.length - run.ballOn
   const gained =
-    play.kind === "complete" ? Math.min(play.yards, room) : play.kind === "sack" ? -Math.min(DRIVE.sackYards, run.ballOn - 1) : 0
+    play.kind === "complete" || play.kind === "run" ? Math.max(1 - run.ballOn, Math.min(play.yards, room)) : play.kind === "sack" ? -Math.min(DRIVE.sackYards, run.ballOn - 1) : 0
 
   next.ballOn = run.ballOn + gained
   if (play.kind === "complete") {
     next.streak = Math.min(SCORE.maxStreak, run.streak + 1)
     const bonus = 1 + (next.streak - 1) * SCORE.streakBonus
     next.score += Math.round(Math.max(0, gained) * SCORE.perYard * bonus) + (gained >= SCORE.bigPlayYards ? SCORE.bigPlay : 0)
+  } else if (play.kind === "run") {
+    // Running scores yards, but doesn't build or break a passing streak.
+    next.score += Math.max(0, gained) * SCORE.perYard + (gained >= SCORE.bigPlayYards ? SCORE.bigPlay : 0)
   } else {
     next.streak = 0
   }

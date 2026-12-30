@@ -18,6 +18,7 @@ export interface View {
   height: number
   horizon: number
   focal: number
+  x: number // how far the camera has moved sideways
   behind: number // yards from the camera to the line of scrimmage
   spread: number
   eye: number // camera height in yards
@@ -38,6 +39,7 @@ export function makeView(width: number, height: number): View {
     height,
     horizon: Math.round(height * (width < height ? 0.45 : 0.37)),
     focal: height / 2 / Math.tan((fov * Math.PI) / 360),
+    x: 0,
     behind: QB_DEPTH + back,
     spread,
     eye,
@@ -50,8 +52,9 @@ export function makeView(width: number, height: number): View {
 export function project(view: View, x: number, y: number, z: number) {
   const { yaw, focal, width, horizon, eye } = view
   const ahead = z + view.behind
-  const depth = ahead * Math.cos(yaw) + x * Math.sin(yaw)
-  const side = x * Math.cos(yaw) - ahead * Math.sin(yaw)
+  const right = x - view.x
+  const depth = ahead * Math.cos(yaw) + right * Math.sin(yaw)
+  const side = right * Math.cos(yaw) - ahead * Math.sin(yaw)
   const scale = depth > 0.8 ? focal / depth : 0
   return { x: width / 2 + side * scale, y: horizon + (eye - y) * scale, scale, depth }
 }
@@ -61,7 +64,7 @@ function unproject(view: View, x: number, y: number, depth: number): Spot {
   const { yaw, focal, width, horizon, eye, behind } = view
   const side = ((x - width / 2) * depth) / focal
   return {
-    x: side * Math.cos(yaw) + depth * Math.sin(yaw),
+    x: view.x + side * Math.cos(yaw) + depth * Math.sin(yaw),
     y: eye - ((y - horizon) * depth) / focal,
     z: depth * Math.cos(yaw) - side * Math.sin(yaw) - behind,
   }
@@ -119,8 +122,9 @@ function drawStands(ctx: Ctx, view: View, crowd: HTMLCanvasElement, back: number
   const column = (x: number) => {
     const u = (x + 0.5 - width / 2) / focal
     const ahead = Math.cos(yaw) - u * Math.sin(yaw)
-    const across = Math.abs(Math.sin(yaw) + u * Math.cos(yaw))
-    const depth = Math.min(ahead > 0 ? far / ahead : Infinity, across > 0 ? STANDS.side / across : Infinity)
+    const across = Math.sin(yaw) + u * Math.cos(yaw)
+    const wall = across > 0 ? STANDS.side - view.x : STANDS.side + view.x
+    const depth = Math.min(ahead > 0 ? far / ahead : Infinity, across ? wall / Math.abs(across) : Infinity)
     const at = (height: number) => Math.round(horizon + ((eye - height) * focal) / depth)
     return { ground: at(0), wall: at(STANDS.wall), top: Math.max(0, at(STANDS.height)) }
   }
@@ -217,7 +221,7 @@ function drawGrass(ctx: Ctx, view: View, { ballOn, toGo }: FieldState) {
     }
     for (let px = 0; px < width; px++, at += 4) {
       const side = (px + 0.5 - width / 2) * wide
-      const x = side * cos + depth * sin
+      const x = view.x + side * cos + depth * sin
       const z = depth * cos - side * sin - behind
       const yard = ballOn + z
       const edge = Math.abs(x)
@@ -265,37 +269,12 @@ function drawDigit(ctx: Ctx, digit: number, x: number, y: number, size: number) 
   })
 }
 
-/** A sign at each end of every 10-yard line, or at the edge of the screen when the end is out of view. */
-function drawYardSigns(ctx: Ctx, view: View, ballOn: number) {
-  for (const side of [-1, 1]) {
-    let last = Infinity
-    for (let yard = Math.ceil((ballOn + 1) / 10) * 10; yard < Math.min(100, ballOn + 42); yard += 10) {
-      let at = null
-      for (let x = FIELD.halfWidth + 1.5; x > 5 && !at; x -= 0.5) {
-        const spot = project(view, x * side, 0, yard - ballOn)
-        if (spot.scale && spot.x > 9 && spot.x < view.width - 9) at = spot
-      }
-      if (!at || last - at.y < 9) continue
-      last = at.y
-      const x = Math.round(at.x)
-      const y = Math.round(at.y) - 8
-      ctx.fillStyle = "#0d1020"
-      ctx.fillRect(x - 5, y, 11, 8)
-      ctx.fillStyle = "#ffffff"
-      drawDigit(ctx, Math.min(yard, 100 - yard) / 10, x - 3, y + 1, 1)
-      drawDigit(ctx, 0, x + 1, y + 1, 1)
-    }
-  }
-}
-
 export function drawField(ctx: Ctx, view: View, crowd: HTMLCanvasElement, state: FieldState) {
   const back = FIELD.length - state.ballOn + FIELD.endZone
   drawSky(ctx, view)
   drawGrass(ctx, view, state)
   drawLights(ctx, view, back)
   drawStands(ctx, view, crowd, back)
-
-  drawYardSigns(ctx, view, state.ballOn)
 
   // Goalposts
   const bar = project(view, 0, 3.3, back)
