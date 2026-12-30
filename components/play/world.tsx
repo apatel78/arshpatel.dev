@@ -30,7 +30,7 @@ export default function World() {
   const close = () => setOpen(null)
 
   return (
-    <div className={`${pixelFont.className} relative h-[calc(100dvh-4rem)] min-h-[24rem] overflow-hidden bg-[#1d5a2c] text-white`}>
+    <div className={`${pixelFont.className} relative h-[calc(100dvh-4rem)] min-h-[18rem] overflow-hidden overscroll-none bg-[#1d5a2c] text-white`}>
       {playing ? (
         <Football onExit={() => setPlaying(false)} />
       ) : (

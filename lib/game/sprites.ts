@@ -48,6 +48,11 @@ const SIDE = [
   "..KJJKSJJK..",
   "..KJJKSSKK..",
 ]
+// Arms out, for linemen locked up with each other. These replace the four rows below the helmet.
+const PUSH = {
+  down: [".KJJJJJJJJK.", "KJJSSJJSSJJK", "KJKSSJJSSKJK", ".KKKKJJKKKK."],
+  up: ["KJJJJJJJJJJK", "KSJWWWJWJJSK", "KKJJWJWJJJKK", ".KJJWJWJJJK."],
+}
 const LEGS = {
   front: [
     [".KKPPPPPPKK.", "..KPPKKPPK..", "..KWWKKWWK..", "..KKK..KKK.."],
@@ -60,6 +65,10 @@ const LEGS = {
     ["..KPPPPPPK..", "...KPPPPK...", "...KWWKKK...", "...KKKK....."],
   ],
 }
+
+/** The same frames with the arms out. */
+export const pushRows = (facing: "up" | "down", frame: 0 | 1 | 2) =>
+  spriteRows(facing, frame).map((row, y) => PUSH[facing][y - 8] ?? row)
 
 /** The rows of one frame. Frame 0 is standing, 1 and 2 are running. "left" is drawn as a flipped "right". */
 export function spriteRows(facing: Facing, frame: 0 | 1 | 2) {
@@ -76,26 +85,62 @@ export const TEAMS: Record<"comets" | "foxes" | "coach", Palette> = {
   coach: { ...base, H: "#e9a825", J: "#d9dde6", P: "#4a4f63", W: "#3d4256", G: "#a9683f" },
 }
 
-export type Sheet = Record<Facing, HTMLCanvasElement[]>
+export type Sheet = Record<Facing | "pushUp" | "pushDown", HTMLCanvasElement[]>
 
-export function makeSheet(palette: Palette): Sheet {
-  const draw = (facing: Facing) =>
+/** The same color, lighter above 0 and darker below. */
+function shade(hex: string, amount: number) {
+  const to = amount > 0 ? 255 : 0
+  const n = parseInt(hex.slice(1), 16)
+  const parts = [n >> 16, (n >> 8) & 255, n & 255].map((part) => Math.round(part + (to - part) * Math.abs(amount)))
+  return `rgb(${parts.join()})`
+}
+
+/** Light from the upper left: a shine on the helmet, and shadow down the right side and under the helmet. */
+function lightOn(x: number, y: number) {
+  if (y <= 2 && x >= 3 && x <= 4) return 0.45
+  if (x >= 8) return -0.24
+  if (y === 8 || y === 12) return -0.16
+  return x <= 3 ? 0.12 : 0
+}
+
+/** shaded is for players seen up close. */
+export function makeSheet(palette: Palette, shaded = false): Sheet {
+  const draw = (rows: (frame: 0 | 1 | 2) => string[]) =>
     ([0, 1, 2] as const).map((frame) => {
       const canvas = document.createElement("canvas")
       canvas.width = SPRITE.width
       canvas.height = SPRITE.height
       const ctx = canvas.getContext("2d")!
-      spriteRows(facing, frame).forEach((row, y) =>
+      rows(frame).forEach((row, y) =>
         [...row].forEach((letter, x) => {
           if (letter === ".") return
-          ctx.fillStyle = palette[letter as keyof Palette]
+          const color = palette[letter as keyof Palette]
+          ctx.fillStyle = shaded && letter !== "K" ? shade(color, lightOn(x, y)) : color
           ctx.fillRect(x, y, 1, 1)
         }),
       )
       return canvas
     })
-  return { down: draw("down"), up: draw("up"), left: draw("left"), right: draw("right") }
+  const face = (facing: Facing) => draw((frame) => spriteRows(facing, frame))
+  return {
+    down: face("down"),
+    up: face("up"),
+    left: face("left"),
+    right: face("right"),
+    pushUp: draw((frame) => pushRows("up", frame)),
+    pushDown: draw((frame) => pushRows("down", frame)),
+  }
 }
 
 /** Which running frame to show after t seconds. */
 export const runFrame = (t: number): 1 | 2 => (Math.floor(t * 8) % 2 ? 1 : 2)
+
+/**
+ * A bouncy arcade stride: step, hop, step, hop. speed is yards a second, and
+ * offset keeps players from running in step with each other. lift is in yards.
+ */
+export function stride(t: number, speed: number, offset = 0): { frame: 0 | 1 | 2; lift: number } {
+  if (speed < 0.8) return { frame: 0, lift: 0 }
+  const beat = Math.floor(t * (speed > 3.5 ? 14 : 9) + offset * 1.7) % 4
+  return { frame: ([1, 0, 2, 0] as const)[beat], lift: beat % 2 ? 0.12 : 0 }
+}

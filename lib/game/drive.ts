@@ -1,12 +1,13 @@
 import { DRIVE, FIELD, SCORE } from "./config"
+import type { Miss } from "./pass"
 
 export type PlayOutcome =
   | { kind: "complete"; yards: number }
-  | { kind: "incomplete" }
+  | { kind: "incomplete"; why?: Miss }
   | { kind: "sack" }
   | { kind: "intercepted" }
 
-export type RunEnd = "time" | "downs" | "interception"
+export type RunEnd = "time" | "downs"
 
 export interface Run {
   ballOn: number // yards from our own goal line
@@ -34,10 +35,8 @@ export function newRun(): Run {
   }
 }
 
-/** Seconds before the rush gets home. It shrinks with every touchdown. */
-export function pocketSeconds(run: Run) {
-  return Math.max(DRIVE.minPocketSeconds, DRIVE.pocketSeconds - run.touchdowns * DRIVE.pocketDrop)
-}
+/** Seconds before the rush gets home. */
+export const pocketSeconds = (blitz = false) => DRIVE.pocketSeconds * (blitz ? DRIVE.blitzPocket : 1)
 
 /** Runs the clock. A play already under way when it hits zero still counts. */
 export function tick(run: Run, seconds: number): Run {
@@ -46,9 +45,21 @@ export function tick(run: Run, seconds: number): Run {
 
 export function applyPlay(run: Run, play: PlayOutcome): Run {
   if (run.over) return run
-  const next = { ...run, plays: run.plays + 1 }
+  const next = { ...run, plays: run.plays + 1, secondsLeft: Math.max(0, run.secondsLeft - DRIVE.huddleSeconds) }
 
-  if (play.kind === "intercepted") return { ...next, streak: 0, over: "interception" }
+  if (play.kind === "intercepted") {
+    // It costs time and field position, but not the run.
+    const secondsLeft = Math.max(0, run.secondsLeft - DRIVE.interceptionSeconds)
+    return {
+      ...next,
+      streak: 0,
+      secondsLeft,
+      ballOn: DRIVE.startLine,
+      down: 1,
+      toGo: DRIVE.yardsToGain,
+      over: secondsLeft === 0 ? "time" : null,
+    }
+  }
 
   const room = FIELD.length - run.ballOn
   const gained =
@@ -57,7 +68,8 @@ export function applyPlay(run: Run, play: PlayOutcome): Run {
   next.ballOn = run.ballOn + gained
   if (play.kind === "complete") {
     next.streak = Math.min(SCORE.maxStreak, run.streak + 1)
-    next.score += Math.max(0, gained) * SCORE.perYard + next.streak * SCORE.streakBonus
+    const bonus = 1 + (next.streak - 1) * SCORE.streakBonus
+    next.score += Math.round(Math.max(0, gained) * SCORE.perYard * bonus) + (gained >= SCORE.bigPlayYards ? SCORE.bigPlay : 0)
   } else {
     next.streak = 0
   }

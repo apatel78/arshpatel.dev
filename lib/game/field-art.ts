@@ -1,13 +1,17 @@
 import { FIELD } from "./config"
+import type { Look } from "./pass"
+import { ballAt, type Point } from "./throw"
+import type { Flight } from "./routes"
 import { QB_DEPTH, viewFor } from "./view"
 
 // First-person drawing without a 3D library: every point is scaled by its
-// distance from the camera, and the field is filled one row of pixels at a time.
+// distance from the camera, and the grass is colored one pixel at a time.
 
 type Ctx = CanvasRenderingContext2D
 
-const EYE = 5 // camera height in yards, high enough to see over the line
 const FANS = ["#00c9ae", "#12657f", "#f4f4f4", "#ffd166", "#e0245e", "#a9683f", "#e8c39e", "#2b3350"]
+const STANDS = { side: FIELD.halfWidth + 8, behind: 7, wall: 1.3, height: 17 } // yards
+const PLAYER_HEIGHT = 2.3 // yards, helmet and outline included
 
 export interface View {
   width: number
@@ -16,25 +20,51 @@ export interface View {
   focal: number
   behind: number // yards from the camera to the line of scrimmage
   spread: number
+  eye: number // camera height in yards
+  turn: number // how far the head can turn, in radians
+  yaw: number // where it's looking now: 0 is straight ahead, positive is right
+}
+
+export interface Spot {
+  x: number
+  y: number
+  z: number
 }
 
 export function makeView(width: number, height: number): View {
-  const { fov, back, spread } = viewFor(width / height)
+  const { fov, back, eye, spread, turn } = viewFor(width / height)
   return {
     width,
     height,
-    horizon: Math.round(height * (width < height ? 0.38 : 0.37)),
+    horizon: Math.round(height * (width < height ? 0.45 : 0.37)),
     focal: height / 2 / Math.tan((fov * Math.PI) / 360),
     behind: QB_DEPTH + back,
     spread,
+    eye,
+    turn,
+    yaw: 0,
   }
 }
 
 /** Where a point lands on screen. scale is pixels for each yard, or 0 if it's behind the camera. */
 export function project(view: View, x: number, y: number, z: number) {
-  const depth = z + view.behind
-  const scale = depth > 0.8 ? view.focal / depth : 0
-  return { x: view.width / 2 + x * scale, y: view.horizon + (EYE - y) * scale, scale }
+  const { yaw, focal, width, horizon, eye } = view
+  const ahead = z + view.behind
+  const depth = ahead * Math.cos(yaw) + x * Math.sin(yaw)
+  const side = x * Math.cos(yaw) - ahead * Math.sin(yaw)
+  const scale = depth > 0.8 ? focal / depth : 0
+  return { x: width / 2 + side * scale, y: horizon + (eye - y) * scale, scale, depth }
+}
+
+/** The reverse: the point that far in front of the camera at a spot on screen. */
+function unproject(view: View, x: number, y: number, depth: number): Spot {
+  const { yaw, focal, width, horizon, eye, behind } = view
+  const side = ((x - width / 2) * depth) / focal
+  return {
+    x: side * Math.cos(yaw) + depth * Math.sin(yaw),
+    y: eye - ((y - horizon) * depth) / focal,
+    z: depth * Math.cos(yaw) - side * Math.sin(yaw) - behind,
+  }
 }
 
 /** The stands: two frames of fans, so the crowd can bounce. */
@@ -60,28 +90,79 @@ export function makeCrowd(width: number, height: number) {
         ctx.fillRect(x, y + 1 - hop, 3, 3)
       }
     }
+    // Darker toward the top, and dim enough that players stand out in front of it
+    for (let y = 0; y < height; y += 4) {
+      ctx.fillStyle = `rgba(13,16,32,${(0.62 - 0.34 * (y / height)).toFixed(2)})`
+      ctx.fillRect(0, y, width, 4)
+    }
     return canvas
   })
 }
 
-function drawSky(ctx: Ctx, view: View, bottom: number) {
+function drawSky(ctx: Ctx, view: View) {
+  const { width, horizon } = view
   const bands = ["#141a3a", "#1f2352", "#33296b", "#54307b", "#823a80", "#b94c78"]
   bands.forEach((color, i) => {
     ctx.fillStyle = color
-    ctx.fillRect(0, Math.floor((bottom * i) / bands.length), view.width, Math.ceil(bottom / bands.length) + 1)
+    ctx.fillRect(0, Math.floor((horizon * i) / bands.length), width, Math.ceil(horizon / bands.length) + 1)
   })
   ctx.fillStyle = "#ffffff"
-  for (let i = 0; i < 26; i++) ctx.fillRect((i * 73) % view.width, (i * 37) % Math.max(1, Math.floor(bottom * 0.5)), 1, 1)
+  const slide = Math.round(view.yaw * view.focal)
+  for (let i = 0; i < 40; i++) ctx.fillRect((((i * 73 - slide) % width) + width) % width, (i * 37) % Math.floor(horizon * 0.6), 1, 1)
 }
 
-function drawLights(ctx: Ctx, view: View, base: number) {
-  for (const side of [0.14, 0.86]) {
-    const x = Math.round(view.width * side)
+/** The stands wrap around the field, so every column of pixels finds how far away the wall is. */
+function drawStands(ctx: Ctx, view: View, crowd: HTMLCanvasElement, back: number) {
+  const { width, horizon, focal, yaw, eye, behind } = view
+  const slide = Math.round(yaw * focal) + crowd.width * 4
+  const far = back + STANDS.behind + behind
+  const column = (x: number) => {
+    const u = (x + 0.5 - width / 2) / focal
+    const ahead = Math.cos(yaw) - u * Math.sin(yaw)
+    const across = Math.abs(Math.sin(yaw) + u * Math.cos(yaw))
+    const depth = Math.min(ahead > 0 ? far / ahead : Infinity, across > 0 ? STANDS.side / across : Infinity)
+    const at = (height: number) => Math.round(horizon + ((eye - height) * focal) / depth)
+    return { ground: at(0), wall: at(STANDS.wall), top: Math.max(0, at(STANDS.height)) }
+  }
+  for (let x = 0; x < width; ) {
+    const { ground, wall, top } = column(x)
+    let end = x + 1
+    while (end < width && (slide + end) % crowd.width !== 0) {
+      const next = column(end)
+      if (next.ground !== ground || next.wall !== wall || next.top !== top) break
+      end++
+    }
+    const rows = Math.min(crowd.height, wall - top)
+    ctx.drawImage(crowd, (slide + x) % crowd.width, crowd.height - rows, end - x, rows, x, wall - rows, end - x, rows)
     ctx.fillStyle = "#0d1020"
-    ctx.fillRect(x - 2, base - 34, 4, 34)
-    ctx.fillRect(x - 13, base - 48, 26, 16)
+    ctx.fillRect(x, wall - 1, end - x, ground - wall + 1)
+    ctx.fillStyle = "#00a792"
+    ctx.fillRect(x, wall, end - x, Math.max(1, ground - wall - 1))
+    if (ground - wall > 3) {
+      ctx.fillStyle = "#ffd166"
+      for (let i = x; i < end; i++) if ((slide + i) % 34 < 16) ctx.fillRect(i, Math.round((wall + ground) / 2) - 1, 1, 1)
+    }
+    x = end
+  }
+}
+
+function drawLights(ctx: Ctx, view: View, back: number) {
+  for (const x of [-24, 24]) {
+    const base = project(view, x, STANDS.height - 1, back + STANDS.behind)
+    if (!base.scale) continue
+    const at = Math.round(base.x)
+    const top = Math.round(base.y)
+    // A glow in steps, to keep it pixelated
+    for (const size of [34, 25, 17]) {
+      ctx.fillStyle = "rgba(255,240,190,0.09)"
+      ctx.fillRect(at - size, top - 24 - Math.round(size * 0.6), size * 2 + 1, Math.round(size * 1.2))
+      ctx.fillRect(at - size + 4, top - 28 - Math.round(size * 0.6), size * 2 - 7, Math.round(size * 1.2) + 8)
+    }
+    ctx.fillStyle = "#0d1020"
+    ctx.fillRect(at - 1, top - 18, 3, 20)
+    ctx.fillRect(at - 11, top - 30, 23, 13)
     ctx.fillStyle = "#fff6c9"
-    for (let i = 0; i < 8; i++) ctx.fillRect(x - 11 + (i % 4) * 6, base - 46 + Math.floor(i / 4) * 7, 4, 5)
+    for (let i = 0; i < 8; i++) ctx.fillRect(at - 9 + (i % 4) * 5, top - 28 + Math.floor(i / 4) * 5, 4, 4)
   }
 }
 
@@ -90,69 +171,131 @@ export interface FieldState {
   toGo: number
 }
 
-export function drawField(ctx: Ctx, view: View, crowd: HTMLCanvasElement, { ballOn, toGo }: FieldState) {
-  const { width, height, horizon, focal, behind } = view
+// Digits 3 wide and 5 tall, one row after another
+const DIGITS = [
+  "111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001",
+  "111100111001111", "111100111101111", "111001001001001", "111101111101111", "111101111001111",
+]
+
+/** Colors as the canvas stores them. */
+const ink = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16)
+  return [n >> 16, (n >> 8) & 255, n & 255] as const
+}
+const GRASS = {
+  light: ink("#4aa84f"),
+  dark: ink("#3b9243"),
+  outside: ink("#2b7a39"),
+  zoneLight: ink("#c22358"),
+  zoneDark: ink("#ad1c4c"),
+  line: ink("#f1f7f1"),
+  start: ink("#3b82f6"),
+  first: ink("#ffd21f"),
+}
+
+let buffer: ImageData | null = null
+
+/** The grass and everything painted on it. */
+function drawGrass(ctx: Ctx, view: View, { ballOn, toGo }: FieldState) {
+  const { width, height, horizon, focal, behind, eye, yaw } = view
+  const rows = height - horizon
+  if (!buffer || buffer.width !== width || buffer.height !== rows) buffer = ctx.createImageData(width, rows)
+  const { data } = buffer
   const goal = FIELD.length - ballOn
   const back = goal + FIELD.endZone
-  const wall = Math.round(project(view, 0, 0, back + 6).y)
-  const stands = wall - 7
-
-  drawSky(ctx, view, Math.max(1, stands - crowd.height + 8))
-  drawLights(ctx, view, stands - crowd.height + 2)
-  ctx.drawImage(crowd, 0, stands - crowd.height)
-  ctx.fillStyle = "#0d1020"
-  ctx.fillRect(0, stands, width, 8)
-  ctx.fillStyle = "#00a792"
-  ctx.fillRect(0, stands + 1, width, 5)
-  ctx.fillStyle = "#ffd166"
-  for (let x = 6; x < width; x += 34) ctx.fillRect(x, stands + 3, 16, 1)
-
-  for (let y = wall; y < height; y++) {
-    const depth = (EYE * focal) / Math.max(0.5, y - horizon)
-    const next = (EYE * focal) / (y + 1 - horizon)
-    const z = depth - behind
-    const nearer = next - behind // this row covers nearer to z
-    const scale = focal / depth
-    const covers = (line: number) => line <= z && line > nearer
-
-    // Outside the sidelines
-    ctx.fillStyle = "#2b7a39"
-    ctx.fillRect(0, y, width, 1)
-    const left = Math.round(width / 2 - FIELD.halfWidth * scale)
-    const across = Math.round(FIELD.halfWidth * 2 * scale)
-    if (z <= back) {
-      const stripe = Math.floor((ballOn + z) / 5)
-      ctx.fillStyle = z > goal ? (stripe % 2 ? "#c22358" : "#ad1c4c") : stripe % 2 ? "#4aa84f" : "#3d9745"
-      ctx.fillRect(left, y, across, 1)
-      const edge = Math.max(1, Math.round(0.5 * scale))
-      ctx.fillStyle = "#f1f7f1"
-      ctx.fillRect(left - edge, y, edge, 1)
-      ctx.fillRect(left + across, y, edge, 1)
+  const cos = Math.cos(yaw)
+  const sin = Math.sin(yaw)
+  let at = 0
+  for (let row = 0; row < rows; row++) {
+    const depth = (eye * focal) / (row + 0.5)
+    const tall = depth / (row + 0.5) // yards of field this row covers
+    const wide = depth / focal // yards for each pixel across
+    // A line thinner than a row is blended, so far lines fade out instead of flickering.
+    const strength = (yards: number, off: number) => {
+      const reach = Math.max(tall, yards) / 2
+      return off > reach ? 0 : Math.min(1, (yards * 1.6) / tall)
     }
-
-    // Yard lines. Close ones are several rows thick.
-    const thick = 0.12
-    const nearLine = Math.round((ballOn + (z + nearer) / 2) / 5) * 5 - ballOn
-    const onLine = covers(nearLine) || Math.abs((z + nearer) / 2 - nearLine) < thick
-    // Far away, several lines share a row, so leave them out.
-    if (onLine && z - nearer < 2.5 && nearLine <= goal && nearLine > -behind) {
-      ctx.fillStyle = "#f1f7f1"
-      ctx.fillRect(left, y, across, 1)
-    } else if (z < goal && scale > 6) {
-      const yard = Math.round((z + nearer) / 2)
-      if (covers(yard) || Math.abs((z + nearer) / 2 - yard) < 0.07) {
-        ctx.fillStyle = "#d5ecd6"
-        for (const x of [-3.1, 3.1]) ctx.fillRect(Math.round(width / 2 + x * scale - scale * 0.3), y, Math.max(1, Math.round(scale * 0.6)), 1)
+    for (let px = 0; px < width; px++, at += 4) {
+      const side = (px + 0.5 - width / 2) * wide
+      const x = side * cos + depth * sin
+      const z = depth * cos - side * sin - behind
+      const yard = ballOn + z
+      const edge = Math.abs(x)
+      let color: readonly number[] = GRASS.outside
+      let paint: readonly number[] = GRASS.line
+      let blend = 0
+      if (edge <= FIELD.halfWidth && z <= back) {
+        const stripe = Math.floor(yard / 5) & 1
+        color = z > goal ? (stripe ? GRASS.zoneLight : GRASS.zoneDark) : stripe ? GRASS.light : GRASS.dark
+        if (z <= goal + 0.3) {
+          const five = Math.round(yard / 5) * 5
+          blend = strength(five % 10 === 0 ? 0.34 : 0.2, Math.abs(yard - five)) * (five % 10 === 0 ? 1 : 0.8)
+          // Yard dashes near the middle and the sidelines
+          if (tall < 0.9 && (Math.abs(edge - 3.1) < 0.35 || (edge > 24.6 && edge < 25.6))) {
+            blend = Math.max(blend, strength(0.14, Math.abs(yard - Math.round(yard))) * 0.8)
+          }
+          const mark = (line: number, tone: readonly number[]) => {
+            const drawn = Math.min(1, strength(0.45, Math.abs(z - line)) * 1.5)
+            if (drawn > 0) {
+              blend = drawn
+              paint = tone
+            }
+          }
+          mark(0, GRASS.start)
+          if (toGo < goal) mark(toGo, GRASS.first)
+        }
+      } else if (edge < FIELD.halfWidth + Math.max(0.6, wide) && z <= back + 0.6) blend = 1
+      // Tufts of grass up close, and a floodlit middle that falls off toward the stands
+      let light = 1.06 - Math.min(0.2, edge * 0.006)
+      if (wide < 0.09) {
+        const tuft = Math.sin(Math.floor(x * 9) * 12.9898 + Math.floor(yard * 5) * 78.233) * 43758.5453
+        const n = tuft - Math.floor(tuft)
+        light += n > 0.88 ? 0.06 : n < 0.12 ? -0.06 : 0
       }
+      for (let i = 0; i < 3; i++) data[at + i] = (color[i] + (paint[i] - color[i]) * blend) * light
+      data[at + 3] = 255
     }
-    const mark = (line: number, color: string) => {
-      if (!covers(line) && Math.abs((z + nearer) / 2 - line) >= 0.16) return
-      ctx.fillStyle = color
-      ctx.fillRect(left, y, across, 1)
-    }
-    mark(0, "#3b82f6")
-    if (toGo < goal) mark(toGo, "#ffd21f")
   }
+  ctx.putImageData(buffer, 0, horizon)
+}
+
+function drawDigit(ctx: Ctx, digit: number, x: number, y: number, size: number) {
+  ;[...DIGITS[digit]].forEach((on, i) => {
+    if (on === "1") ctx.fillRect(x + (i % 3) * size, y + Math.floor(i / 3) * size, size, size)
+  })
+}
+
+/** A sign at each end of every 10-yard line, or at the edge of the screen when the end is out of view. */
+function drawYardSigns(ctx: Ctx, view: View, ballOn: number) {
+  for (const side of [-1, 1]) {
+    let last = Infinity
+    for (let yard = Math.ceil((ballOn + 1) / 10) * 10; yard < Math.min(100, ballOn + 42); yard += 10) {
+      let at = null
+      for (let x = FIELD.halfWidth + 1.5; x > 5 && !at; x -= 0.5) {
+        const spot = project(view, x * side, 0, yard - ballOn)
+        if (spot.scale && spot.x > 9 && spot.x < view.width - 9) at = spot
+      }
+      if (!at || last - at.y < 9) continue
+      last = at.y
+      const x = Math.round(at.x)
+      const y = Math.round(at.y) - 8
+      ctx.fillStyle = "#0d1020"
+      ctx.fillRect(x - 5, y, 11, 8)
+      ctx.fillStyle = "#ffffff"
+      drawDigit(ctx, Math.min(yard, 100 - yard) / 10, x - 3, y + 1, 1)
+      drawDigit(ctx, 0, x + 1, y + 1, 1)
+    }
+  }
+}
+
+export function drawField(ctx: Ctx, view: View, crowd: HTMLCanvasElement, state: FieldState) {
+  const back = FIELD.length - state.ballOn + FIELD.endZone
+  drawSky(ctx, view)
+  drawGrass(ctx, view, state)
+  drawLights(ctx, view, back)
+  drawStands(ctx, view, crowd, back)
+
+  drawYardSigns(ctx, view, state.ballOn)
 
   // Goalposts
   const bar = project(view, 0, 3.3, back)
@@ -170,22 +313,30 @@ export function drawField(ctx: Ctx, view: View, crowd: HTMLCanvasElement, { ball
   }
 }
 
-export function drawPlayer(ctx: Ctx, view: View, image: HTMLCanvasElement, x: number, z: number, lift = 0) {
+export function drawPlayer(ctx: Ctx, view: View, image: HTMLCanvasElement, x: number, z: number, lift = 0, tall = PLAYER_HEIGHT, bulk = 1) {
   const feet = project(view, x, lift, z)
   const ground = project(view, x, 0, z)
   if (!feet.scale) return
-  const height = Math.max(8, Math.round(feet.scale * 2.7))
-  const width = Math.round((height * image.width) / image.height)
-  ctx.fillStyle = "rgba(6,20,10,0.4)"
-  ctx.fillRect(Math.round(ground.x - width * 0.45), Math.round(ground.y - height * 0.04), Math.round(width * 0.9), Math.max(1, Math.round(height * 0.08)))
+  const height = Math.max(5, Math.round(feet.scale * tall))
+  const width = Math.round((height * image.width * bulk) / image.height)
+  // An oval shadow, one row of pixels at a time
+  const deep = Math.max(1, Math.round(height * 0.06))
+  ctx.fillStyle = "rgba(6,20,10,0.42)"
+  for (let row = -deep; row <= deep; row++) {
+    const half = Math.round(width * 0.55 * Math.sqrt(1 - (row / (deep + 0.5)) ** 2))
+    ctx.fillRect(Math.round(ground.x) - half, Math.round(ground.y) + row, half * 2, 1)
+  }
   ctx.drawImage(image, Math.round(feet.x - width / 2), Math.round(feet.y - height), width, height)
 }
 
+/** One color for each receiver's route on the play card and number before the snap, unlike any color that means open or covered. */
+export const ROUTE_COLORS = ["#5ef0ff", "#ff9f1c", "#d68cff"]
+
 /** A player on the ground after a tackle. */
-export function drawTackled(ctx: Ctx, view: View, image: HTMLCanvasElement, x: number, z: number) {
-  const at = project(view, x, 0, z)
+export function drawTackled(ctx: Ctx, view: View, image: HTMLCanvasElement, x: number, z: number, lift = 0) {
+  const at = project(view, x, lift, z)
   if (!at.scale) return
-  const height = Math.max(8, Math.round(at.scale * 2.7))
+  const height = Math.max(5, Math.round(at.scale * PLAYER_HEIGHT))
   const width = Math.round((height * image.width) / image.height)
   ctx.save()
   ctx.translate(Math.round(at.x), Math.round(at.y - width / 2))
@@ -194,29 +345,152 @@ export function drawTackled(ctx: Ctx, view: View, image: HTMLCanvasElement, x: n
   ctx.restore()
 }
 
+const handUnit = (view: View) => Math.max(2, Math.round(Math.min(view.height, view.width * 1.2) / 75))
+
+/** Where the hands hold the ball. pull is 0 to 1, for how far back the throw is drawn. */
+export function handSpot(view: View, pull: number, aim: number) {
+  const unit = handUnit(view)
+  return { x: view.width / 2 - aim * unit * 6, y: view.height - unit * 11 + pull * unit * 5, size: unit * 7 }
+}
+
+/** The point in the world where the hands hold the ball, so a throw can start there. */
+export function handsInWorld(view: View, pull: number, aim: number) {
+  const { x, y, size } = handSpot(view, pull, aim)
+  return unproject(view, x, y, (BALL * view.focal) / size)
+}
+
+const BALL = 0.55 // yards across, a little big so it's easy to follow
+
+/** Where the ball is drawn: its real path, starting from the hands and joining it smoothly. */
+export function ballInFlight(flight: Flight, t: number, hands: Spot): Spot {
+  const at = ballAt(flight, t)
+  const start = ballAt(flight, 0)
+  const left = (1 - Math.min(1, t / flight.time)) ** 3
+  return { x: at.x + (hands.x - start.x) * left, y: at.y + (hands.y - start.y) * left, z: at.z + (hands.z - start.z) * left }
+}
+
+/** The ball at a spot on the field, for carrying and bouncing. */
 export function drawBall(ctx: Ctx, view: View, x: number, y: number, z: number, spin: number) {
   const at = project(view, x, y, z)
+  if (at.scale) ballSprite(ctx, at.x, at.y, at.scale * BALL, spin, project(view, x, 0, z))
+}
+
+function ballSprite(ctx: Ctx, x: number, y: number, rawSize: number, spin: number, ground?: { x: number; y: number }) {
+  const size = Math.round(Math.hypot(rawSize, 2.5)) // never too small to see, but always shrinking
+  if (ground) {
+    const wide = Math.max(4, Math.round(size * 1.2))
+    ctx.fillStyle = "rgba(6,20,10,0.6)"
+    ctx.fillRect(Math.round(ground.x - wide / 2), Math.round(ground.y), wide, Math.max(2, Math.round(size / 4)))
+  }
+  // A football seen nearly end on: a leaning oval, with the laces turning around it
+  const half = size / 2
+  const oval = (grow: number, color: string) => {
+    ctx.fillStyle = color
+    const tall = half + grow
+    for (let row = -Math.floor(tall); row <= tall; row++) {
+      const wide = Math.round(Math.sqrt(Math.max(0, 1 - (row / (tall + 0.4)) ** 2)) * (half * 0.78 + grow))
+      if (wide > 0) ctx.fillRect(Math.round(x) - wide - Math.round(row * 0.25), Math.round(y) + row, wide * 2, 1)
+    }
+  }
+  oval(1, "#0d1020")
+  oval(0, "#b5602c")
+  if (size > 4) {
+    const around = Math.sin(spin * 14)
+    ctx.fillStyle = Math.cos(spin * 14) > -0.2 ? "#ffffff" : "#d9824a"
+    const thick = Math.max(1, Math.round(size / 9))
+    ctx.fillRect(Math.round(x + around * half * 0.45), Math.round(y - half * 0.4), thick, Math.max(2, Math.round(half * 0.8)))
+  }
+}
+
+const LOOKS = { open: "#5dff7f", risky: "#ffd21f", nobody: "#f4f4f4", danger: "#ff5a68" }
+
+/** Where the ball will land, at its true size. */
+export function drawRing(ctx: Ctx, view: View, target: Point) {
+  const at = project(view, target.x, 0, target.z)
   if (!at.scale) return
-  const ground = project(view, x, 0, z)
-  const size = Math.max(3, Math.round(at.scale * 0.55))
-  ctx.fillStyle = "rgba(6,20,10,0.45)"
-  ctx.fillRect(Math.round(ground.x - size / 2), Math.round(ground.y), size, Math.max(1, Math.round(size / 4)))
-  const px = Math.round(at.x - size / 2)
-  const py = Math.round(at.y - size / 2)
-  ctx.fillStyle = "#0d1020"
-  ctx.fillRect(px - 1, py, size + 2, size)
-  ctx.fillRect(px, py - 1, size, size + 2)
-  ctx.fillStyle = "#b5602c"
-  ctx.fillRect(px, py, size, size)
+  const wide = Math.max(4, at.scale * 1.1)
+  const tall = Math.max(2, ((view.eye * at.scale) / at.depth) * 1.1)
+  for (const [color, grow] of [["#0d1020", 1], ["#ffffff", 0]] as const) {
+    ctx.fillStyle = color
+    for (let i = 0; i < 28; i++) {
+      const angle = (i / 28) * Math.PI * 2
+      ctx.fillRect(Math.round(at.x + Math.cos(angle) * wide) - grow, Math.round(at.y + Math.sin(angle) * tall) - grow, 1 + grow * 2, 1 + grow * 2)
+    }
+  }
+}
+
+export interface Bubble {
+  receiver: number
+  x: number
+  y: number
+}
+
+const BUBBLE = 9 // half its size
+
+/** A spot over the head of each receiver who is on the screen. The others get none. */
+export function placeBubbles(view: View, receivers: Point[], top: number): Bubble[] {
+  const margin = BUBBLE + 3
+  const bubbles = receivers
+    .map(({ x, z }, receiver) => ({ receiver, head: project(view, x, PLAYER_HEIGHT, z) }))
+    .filter(({ head }) => head.scale > 0 && head.x >= 0 && head.x <= view.width)
+    .map(({ receiver, head }) => ({
+      receiver,
+      x: Math.round(Math.min(view.width - margin, Math.max(margin, head.x))),
+      y: Math.max(top + BUBBLE, Math.round(head.y - 22)),
+    }))
+    .sort((a, b) => a.x - b.x)
+  // Keep them from covering each other.
+  const room = BUBBLE * 2 + 5
+  bubbles.forEach((bubble, i) => {
+    if (i) bubble.x = Math.max(bubble.x, bubbles[i - 1].x + room)
+  })
+  for (let i = bubbles.length - 1, limit = view.width - margin; i >= 0; i--, limit -= room) {
+    bubbles[i].x = Math.min(bubbles[i].x, limit)
+  }
+  return bubbles
+}
+
+/** A receiver's number to tap. look colors it; charge is 0 to 1 while a throw is held. A bullet gets a blue frame. */
+export function drawBubble(
+  ctx: Ctx,
+  view: View,
+  { x, y, receiver }: Bubble,
+  at: Point,
+  { look, tint, charge, bullet, faded }: { look: Look | null; tint?: string; charge: number; bullet: boolean; faded: boolean },
+) {
+  const color = look ? LOOKS[look] : (tint ?? "#f4f4f4")
+  const half = BUBBLE + (charge > 0 ? 2 : 0)
+  ctx.save()
+  if (faded) ctx.globalAlpha = 0.35
+  // A line down to the helmet
+  const head = project(view, at.x, PLAYER_HEIGHT, at.z)
+  const drop = head.y - 1 - (y + half)
   ctx.fillStyle = "#ffffff"
-  if (size > 3) ctx.fillRect(px + (Math.floor(spin * 14) % 3) * Math.floor(size / 3), py + 1, Math.max(1, Math.floor(size / 5)), size - 2)
+  for (let i = 0; i < drop; i += 2) ctx.fillRect(Math.round(x + ((head.x - x) * i) / drop), y + half + i, 1, 1)
+  const box = (size: number, fill: string) => {
+    ctx.fillStyle = fill
+    ctx.fillRect(x - size, y - size + 2, size * 2 + 1, size * 2 - 3)
+    ctx.fillRect(x - size + 2, y - size, size * 2 - 3, size * 2 + 1)
+  }
+  if (bullet) box(half + 2, "#7fe9ff")
+  box(half, "#0d1020")
+  box(half - 1, color)
+  if (charge > 0 && !bullet) {
+    ctx.fillStyle = "#7fe9ff"
+    const fill = Math.round((half * 2 - 3) * charge)
+    ctx.fillRect(x - half + 2, y + half - 1 - fill, half * 2 - 3, fill)
+  }
+  ctx.fillStyle = "#0d1020"
+  drawDigit(ctx, receiver + 1, x - 3, y - 4, 2)
+  ctx.restore()
 }
 
 /** The quarterback's own hands. pull is 0 to 1, for how far back the throw is drawn. */
 export function drawHands(ctx: Ctx, view: View, pull: number, aim: number, holding: boolean, bob: number) {
-  const unit = Math.max(2, Math.round(Math.min(view.height, view.width * 1.2) / 75))
-  const x = Math.round(view.width / 2 - aim * unit * 6)
-  const y = Math.round(view.height - unit * 11 + pull * unit * 5 + bob)
+  const unit = handUnit(view)
+  const spot = handSpot(view, pull, aim)
+  const x = Math.round(spot.x)
+  const y = Math.round(spot.y + bob)
   const block = (color: string, bx: number, by: number, w: number, h: number) => {
     ctx.fillStyle = color
     ctx.fillRect(x + bx * unit, y + by * unit, w * unit, h * unit)

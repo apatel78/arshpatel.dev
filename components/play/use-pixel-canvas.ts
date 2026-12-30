@@ -32,6 +32,7 @@ export function usePixelCanvas(shortSide: number, draw: Draw) {
       const scale = Math.max(2, Math.round(Math.min(clientWidth, clientHeight) / shortSide))
       const width = Math.ceil(clientWidth / scale)
       const height = Math.ceil(clientHeight / scale)
+      if (width === element.width && height === element.height && scale === screen.current.scale) return
       screen.current = { width, height, scale }
       element.width = width
       element.height = height
@@ -40,7 +41,11 @@ export function usePixelCanvas(shortSide: number, draw: Draw) {
       ctx.imageSmoothingEnabled = false
     }
     resize()
-    const observer = new ResizeObserver(resize)
+    // Setting the size clears the canvas, so draw again right away.
+    const observer = new ResizeObserver(() => {
+      resize()
+      latest.current(ctx, screen.current, 0)
+    })
     observer.observe(box)
 
     let last = performance.now()
