@@ -5,8 +5,8 @@ export default function FeaturedProjects() {
   const [first, ...rest] = featuredProjects
 
   return (
-    <section aria-labelledby="featured-heading">
-      <h2 id="featured-heading" className="mb-4 text-lg font-bold uppercase">
+    <section id="work" aria-labelledby="featured-heading" className="scroll-mt-24">
+      <h2 id="featured-heading" className="section-title">
         Featured work
       </h2>
       <div className="grid gap-6">

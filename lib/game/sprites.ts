@@ -95,27 +95,50 @@ function shade(hex: string, amount: number) {
   return `rgb(${parts.join()})`
 }
 
-/** Light from the upper left: a shine on the helmet, and shadow down the right side and under the helmet. */
+/** Light from the upper left: a shine on the helmet, and shadow down the right side, under the helmet and at the belt. */
 function lightOn(x: number, y: number) {
-  if (y <= 2 && x >= 3 && x <= 4) return 0.45
-  if (x >= 8) return -0.24
-  if (y === 8 || y === 12) return -0.16
-  return x <= 3 ? 0.12 : 0
+  if (y >= 1.5 && y < 2.5 && x >= 3 && x < 4.5) return 0.6
+  if (y >= 1 && y < 4 && x >= 2.5 && x < 5) return 0.24
+  if (x >= 9) return -0.34
+  if (x >= 7.5) return -0.18
+  if ((y >= 6.5 && y < 7) || (y >= 8 && y < 8.5) || (y >= 12 && y < 12.5)) return -0.24
+  if (y >= 11 && y < 12) return -0.1
+  return x < 3 ? 0.14 : 0
 }
 
-/** shaded is for players seen up close. */
-export function makeSheet(palette: Palette, shaded = false): Sheet {
+/**
+ * The same picture at twice the size, with corners rounded where two edges of one color meet (the Scale2x rule).
+ */
+export function refine(rows: string[]): string[] {
+  const at = (x: number, y: number) => rows[y]?.[x] ?? "."
+  return rows.flatMap((row, y) => {
+    let top = ""
+    let bottom = ""
+    ;[...row].forEach((middle, x) => {
+      const [up, right, left, down] = [at(x, y - 1), at(x + 1, y), at(x - 1, y), at(x, y + 1)]
+      const plain = up === down || left === right
+      top += (!plain && left === up ? up : middle) + (!plain && up === right ? right : middle)
+      bottom += (!plain && left === down ? left : middle) + (!plain && down === right ? right : middle)
+    })
+    return [top, bottom]
+  })
+}
+
+/** detailed is for players seen up close: twice the pixels, with light and shadow. */
+export function makeSheet(palette: Palette, detailed = false): Sheet {
+  const size = detailed ? 2 : 1
   const draw = (rows: (frame: 0 | 1 | 2) => string[]) =>
     ([0, 1, 2] as const).map((frame) => {
       const canvas = document.createElement("canvas")
-      canvas.width = SPRITE.width
-      canvas.height = SPRITE.height
+      canvas.width = SPRITE.width * size
+      canvas.height = SPRITE.height * size
       const ctx = canvas.getContext("2d")!
-      rows(frame).forEach((row, y) =>
+      const picture = detailed ? refine(rows(frame)) : rows(frame)
+      picture.forEach((row, y) =>
         [...row].forEach((letter, x) => {
           if (letter === ".") return
           const color = palette[letter as keyof Palette]
-          ctx.fillStyle = shaded && letter !== "K" ? shade(color, lightOn(x, y)) : color
+          ctx.fillStyle = letter === "K" ? color : shade(color, lightOn(x / size, y / size))
           ctx.fillRect(x, y, 1, 1)
         }),
       )

@@ -46,7 +46,25 @@ function windowAt(ctx: Ctx, x: number, y: number, w = 12, h = 10) {
   rect(ctx, "#0d1020", x, y, w, h)
   rect(ctx, "#ffe08a", x + 1, y + 1, w - 2, h - 2)
   rect(ctx, "#fff4cc", x + 1, y + 1, w - 2, 2)
+  rect(ctx, "#e9b95a", x + 1, y + h - 3, w - 2, 2)
   rect(ctx, "#0d1020", x + w / 2 - 0.5, y + 1, 1, h - 2)
+}
+
+/** Flowers in a box under a window. */
+function flowerBox(ctx: Ctx, x: number, y: number, w: number) {
+  rect(ctx, "#0d1020", x - 1, y, w + 2, 5)
+  rect(ctx, "#8a5a33", x, y + 1, w, 3)
+  for (let i = 0; i < w; i += 2) rect(ctx, ["#ff7d9c", "#4fb35c", "#ffd166", "#4fb35c"][(i / 2) % 4], x + i, y - 1, 2, 2)
+}
+
+/** A leafy bush against a wall. */
+function bush(ctx: Ctx, x: number, floor: number) {
+  rect(ctx, "#12331c", x + 1, floor - 8, 10, 9)
+  rect(ctx, "#12331c", x, floor - 6, 12, 7)
+  rect(ctx, "#26743a", x + 1, floor - 6, 10, 6)
+  rect(ctx, "#38954a", x + 2, floor - 7, 7, 4)
+  rect(ctx, "#5cb766", x + 3, floor - 6, 2, 1)
+  rect(ctx, "#5cb766", x + 7, floor - 4, 2, 1)
 }
 
 function drawBuilding(ctx: Ctx, font: string, place: Place) {
@@ -59,6 +77,7 @@ function drawBuilding(ctx: Ctx, font: string, place: Place) {
   const middle = x + w / 2
   const floor = y + h
 
+  rect(ctx, "rgba(8,20,12,0.22)", x + 4, floor + 3, w, 4)
   rect(ctx, "rgba(8,20,12,0.35)", x + 3, floor, w - 2, 4)
   rect(ctx, "#0d1020", x + 2, y + 4, w - 4, h - 4)
   // Wall
@@ -72,6 +91,10 @@ function drawBuilding(ctx: Ctx, font: string, place: Place) {
   }
   rect(ctx, "rgba(255,255,255,0.25)", x + 1, y + 2, w - 2, 2)
   rect(ctx, "rgba(8,16,24,0.3)", x + 3, eave + 1, w - 6, 3)
+  // Shade down the far side, and stones along the bottom
+  rect(ctx, "rgba(8,16,24,0.16)", x + w - 24, y + 2, 23, 26)
+  rect(ctx, "rgba(8,16,24,0.14)", x + w - 14, eave + 1, 11, floor - eave - 2)
+  for (let i = 0; i < w - 8; i += 7) rect(ctx, i % 2 ? "#8b93a3" : "#a3abba", x + 3 + i, floor - 5, 6, 4)
 
   // Sign
   const signWidth = Math.min(w - 4, place.sign.length * 8 + 10)
@@ -107,11 +130,17 @@ function drawBuilding(ctx: Ctx, font: string, place: Place) {
   } else {
     windowAt(ctx, x + 7, eave + 10)
     windowAt(ctx, x + w - 19, eave + 10)
+    if (place.id !== "zf") {
+      flowerBox(ctx, x + 7, eave + 21, 12)
+      flowerBox(ctx, x + w - 19, eave + 21, 12)
+    }
     if (place.width > 4 && place.id !== "zf") {
       windowAt(ctx, x + 23, eave + 10)
       windowAt(ctx, x + w - 35, eave + 10)
     }
   }
+  bush(ctx, x + 2, floor)
+  bush(ctx, x + w - 14, floor)
   if (place.id === "house") {
     rect(ctx, "#0d1020", x + w - 15, y - 5, 9, 10)
     rect(ctx, "#a3543b", x + w - 14, y - 4, 7, 9)
@@ -198,16 +227,27 @@ export function drawTown(font: string) {
       const n = noise(x, y)
       if (isRoad(x, y)) {
         rect(ctx, "#dcc08a", px, py, TILE, TILE)
+        for (let i = 0; i < 5; i++) rect(ctx, i % 2 ? "#e4cb98" : "#d3b57d", px + noise(x + i, y) * 14, py + noise(x, y + i) * 14, 2, 1)
         if (n > 0.4) rect(ctx, "#c9aa70", px + n * 11, py + noise(y, x) * 12, 3, 2)
         if (n < 0.3) rect(ctx, "#ecd5a6", px + n * 30, py + 9, 2, 1)
         if (!isRoad(x, y - 1)) rect(ctx, "#a88a55", px, py, TILE, 2)
         if (!isRoad(x, y + 1)) rect(ctx, "#a88a55", px, py + TILE - 1, TILE, 1)
         if (!isRoad(x - 1, y)) rect(ctx, "#a88a55", px, py, 1, TILE)
         if (!isRoad(x + 1, y)) rect(ctx, "#a88a55", px + TILE - 1, py, 1, TILE)
+        // Grass creeping over the edges, so the path doesn't look cut out with scissors
+        for (let i = 0; i < TILE; i += 2) {
+          const long = Math.floor(noise(px + i, py) * 3)
+          const blade = i % 4 ? "#3f9448" : "#4aa552"
+          if (!isRoad(x, y - 1)) rect(ctx, blade, px + i, py, 2, long)
+          if (!isRoad(x, y + 1)) rect(ctx, blade, px + i, py + TILE - long, 2, long)
+          if (!isRoad(x - 1, y)) rect(ctx, blade, px, py + i, long, 2)
+          if (!isRoad(x + 1, y)) rect(ctx, blade, px + TILE - long, py + i, long, 2)
+        }
         continue
       }
       // Mown grass, striped like a field
       rect(ctx, Math.floor(x / 2) % 2 ? "#4aa552" : "#439b4b", px, py, TILE, TILE)
+      for (let i = 0; i < 7; i++) rect(ctx, i % 2 ? "rgba(140,214,120,0.28)" : "rgba(24,84,44,0.22)", px + noise(x + i * 3, y) * 15, py + noise(x, y + i * 3) * 15, i % 3 ? 1 : 2, 1)
       if (n > 0.55) {
         const gx = px + 2 + n * 9
         const gy = py + 3 + noise(y, x) * 9
@@ -223,10 +263,26 @@ export function drawTown(font: string) {
 
   // Pond
   const pond = { x: POND.x * TILE, y: POND.y * TILE, w: POND.width * TILE, h: POND.height * TILE }
-  rect(ctx, "#2f7f3b", pond.x + 1, pond.y + 1, pond.w - 2, pond.h - 2)
-  rect(ctx, "#3a8fd6", pond.x + 4, pond.y + 3, pond.w - 8, pond.h - 6)
-  rect(ctx, "#6bb8ee", pond.x + 14, pond.y + 8, 14, 2)
-  rect(ctx, "#6bb8ee", pond.x + 44, pond.y + 18, 18, 2)
+  const shape = (color: string, inset: number, drop = 0) => {
+    for (let row = inset; row < pond.h - inset; row++) {
+      const cut = Math.max(0, 7 - (row - inset), 7 - (pond.h - inset - 1 - row))
+      rect(ctx, color, pond.x + inset + cut, pond.y + row + drop, pond.w - (inset + cut) * 2, 1)
+    }
+  }
+  shape("#2f7f3b", 0)
+  shape("#d9c08c", 1)
+  shape("#2468a8", 3)
+  shape("#3a8fd6", 4, 1)
+  // Lily pads and stones
+  for (const [lx, ly] of [[0.22, 0.62], [0.3, 0.72], [0.74, 0.34]]) {
+    rect(ctx, "#1f6b38", pond.x + pond.w * lx, pond.y + pond.h * ly, 7, 4)
+    rect(ctx, "#4fb35c", pond.x + pond.w * lx + 1, pond.y + pond.h * ly, 5, 3)
+    rect(ctx, "#ffb3cf", pond.x + pond.w * lx + 3, pond.y + pond.h * ly, 2, 2)
+  }
+  for (const [sx, sy] of [[0.08, 0.2], [0.9, 0.7]]) {
+    rect(ctx, "#6e7788", pond.x + pond.w * sx - 3, pond.y + pond.h * sy, 7, 5)
+    rect(ctx, "#a9b2c2", pond.x + pond.w * sx - 2, pond.y + pond.h * sy, 4, 2)
+  }
 
   for (const place of PLACES) (place.id === "stadium" ? drawStadium : drawBuilding)(ctx, font, place)
   return canvas
@@ -245,7 +301,70 @@ export function drawTree() {
   rows.forEach((width, i) => rect(ctx, "#12331c", 10 - width / 2, i + 1, width, 1))
   rows.slice(0, -1).forEach((width, i) => rect(ctx, "#26743a", 11 - width / 2, i + 2, width - 2, 1))
   rows.slice(0, 9).forEach((width, i) => rect(ctx, "#38954a", 11 - width / 2, i + 2, width - 6, 1))
-  rect(ctx, "#5cb766", 6, 4, 4, 2)
-  rect(ctx, "#5cb766", 4, 8, 3, 2)
+  // Clumps of leaves: light on the upper left, dark underneath
+  for (const [x, y, w] of [[6, 3, 5], [3, 7, 4], [9, 7, 3], [5, 11, 3]]) {
+    rect(ctx, "#5cb766", x, y, w, 2)
+    rect(ctx, "#8ad67f", x + 1, y, 2, 1)
+  }
+  for (const [x, y, w] of [[12, 5, 3], [14, 9, 3], [8, 13, 4], [12, 13, 4], [4, 14, 3]]) rect(ctx, "#1b5a2e", x, y, w, 2)
+  rect(ctx, "#93602f", 8, 18, 1, 6)
   return canvas
+}
+
+const CLOUDS = [{ y: 40, w: 110, speed: 5 }, { y: 170, w: 80, speed: 7 }, { y: 290, w: 130, speed: 4 }]
+
+/** Glints on the pond, under anyone walking by. cam is the top left corner of the screen in town pixels. */
+export function drawWater(ctx: Ctx, cam: Point, time: number) {
+  const pond = { x: POND.x * TILE, y: POND.y * TILE, w: POND.width * TILE, h: POND.height * TILE }
+  for (let i = 0; i < 6; i++) {
+    const phase = (time * 0.35 + noise(i, 5)) % 1
+    const long = Math.round(Math.sin(phase * Math.PI) * 12)
+    const x = pond.x + 14 + noise(i, 1) * (pond.w - 42)
+    const y = pond.y + 9 + ((i * 7) % Math.max(1, pond.h - 18))
+    rect(ctx, i % 2 ? "#6bb8ee" : "#a5dcff", x + phase * 5 - cam.x, y - cam.y, long, 1)
+  }
+}
+
+interface Point {
+  x: number
+  y: number
+}
+
+/** What moves above the town: chimney smoke, flags, butterflies and the shadows of clouds. */
+export function drawAir(ctx: Ctx, cam: Point, time: number) {
+  const house = PLACES.find(({ id }) => id === "house")!
+  for (let i = 0; i < 4; i++) {
+    const age = (time * 0.4 + i / 4) % 1
+    const size = 3 + Math.round(age * 4)
+    ctx.globalAlpha = 0.55 * (1 - age)
+    rect(ctx, "#eef0f5", (house.x + house.width) * TILE - 12 + Math.sin(age * 5 + i) * 3 - cam.x, house.y * TILE - 7 - age * 22 - cam.y, size, size)
+  }
+  ctx.globalAlpha = 1
+
+  const stadium = PLACES.find(({ id }) => id === "stadium")!
+  for (const [i, share] of [0.3, 0.7].entries()) {
+    const x = Math.round((stadium.x + stadium.width * share) * TILE - cam.x)
+    const y = (stadium.y + stadium.height) * TILE - 56 - cam.y
+    rect(ctx, "#0d1020", x, y, 1, 22)
+    for (let col = 0; col < 12; col++) {
+      const wave = Math.round(Math.sin(time * 6 - col * 0.7 + i))
+      rect(ctx, col % 6 < 3 ? "#ffd166" : "#00c9ae", x + 1 + col, y + 1 + wave, 1, 7)
+    }
+  }
+
+  for (let i = 0; i < 5; i++) {
+    const x = (noise(i, 9) * TOWN.width + Math.sin(time * 0.5 + i * 2) * 1.6) * TILE - cam.x
+    const y = (noise(9, i) * TOWN.height + Math.cos(time * 0.8 + i) * 1.2) * TILE - cam.y
+    const open = Math.floor(time * 8 + i) % 2
+    const color = ["#ffd166", "#ff9ec0", "#ffffff"][i % 3]
+    rect(ctx, "#0d1020", x, y, 1, 2)
+    rect(ctx, color, x - 1 - open, y - 1, 1 + open, 2)
+    rect(ctx, color, x + 1, y - 1, 1 + open, 2)
+  }
+
+  const across = TOWN.width * TILE + 300
+  for (const { y, w, speed } of CLOUDS) {
+    const x = ((time * speed + y * 3) % across) - 150 - cam.x
+    for (const [dx, dy, share, tall] of [[0.15, 0, 0.5, 10], [0, 10, 1, 14], [0.2, 24, 0.65, 8]]) rect(ctx, "rgba(10,30,30,0.1)", x + w * dx, y + dy - cam.y, w * share, tall)
+  }
 }

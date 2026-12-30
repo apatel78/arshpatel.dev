@@ -97,29 +97,29 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
           event.preventDefault()
           opener?.focus()
         }}
-        className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-xl bg-card text-card-foreground"
+        className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-lg border border-border bg-card text-card-foreground"
       >
         <div className="sticky top-0 bg-card border-b border-border p-4 flex justify-between items-center">
           <div className="flex items-center">
-            <Dialog.Title className="text-xl font-bold text-foreground">Contact Me</Dialog.Title>
+            <Dialog.Title className="text-lg font-semibold">Contact Me</Dialog.Title>
           </div>
           <button
             onClick={onClose}
             aria-label="Close"
             disabled={isSubmitting}
-            className="h-8 w-8 rounded-full flex items-center justify-center hover:bg-muted disabled:opacity-50"
+            className="h-8 w-8 flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-50"
           >
-            <X className="h-5 w-5 text-muted-foreground" />
+            <X className="h-6 w-6" />
           </button>
         </div>
 
         <div className="p-6">
           {submitStatus === 'success' ? (
             <div className="text-center py-8">
-              <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary dark:bg-[#00E2C3] mb-4">
-                <Send className="h-8 w-8 text-primary-foreground dark:text-black" />
+              <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary mb-4">
+                <Send className="h-8 w-8 text-primary-foreground" />
               </div>
-              <h3 className="text-xl font-bold mb-2 text-foreground">Message Sent!</h3>
+              <h3 className="text-lg font-semibold mb-2 text-foreground">Message Sent!</h3>
               <p className="text-muted-foreground">Thanks for reaching out. I'll get back to you soon.</p>
             </div>
           ) : (
@@ -136,7 +136,7 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
                   onChange={handleChange}
                   required
                   disabled={isSubmitting}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-ring text-foreground disabled:opacity-50"
+                  className="w-full px-3 py-2 bg-background border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-ring text-foreground disabled:opacity-50"
                 />
               </div>
 
@@ -152,7 +152,7 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
                   onChange={handleChange}
                   required
                   disabled={isSubmitting}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-ring text-foreground disabled:opacity-50"
+                  className="w-full px-3 py-2 bg-background border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-ring text-foreground disabled:opacity-50"
                 />
               </div>
 
@@ -168,7 +168,7 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
                   onChange={handleChange}
                   required
                   disabled={isSubmitting}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-ring text-foreground disabled:opacity-50"
+                  className="w-full px-3 py-2 bg-background border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-ring text-foreground disabled:opacity-50"
                 />
               </div>
 
@@ -184,18 +184,18 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
                   required
                   rows={4}
                   disabled={isSubmitting}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-ring text-foreground disabled:opacity-50"
+                  className="w-full px-3 py-2 bg-background border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-ring text-foreground disabled:opacity-50"
                 ></textarea>
               </div>
 
               {submitStatus === 'error' && (
-                 <p className="text-sm text-red-500">Error: {errorMessage}</p>
+                 <p className="text-sm text-destructive">Error: {errorMessage}</p>
               )}
 
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-2 bg-primary text-primary-foreground font-medium rounded-lg hover:bg-primary/90 transition-colors flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+                className="btn btn-primary w-full flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (
                   <span>Sending...</span>

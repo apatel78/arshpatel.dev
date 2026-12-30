@@ -5,8 +5,9 @@ import Link from "next/link"
 import * as Dialog from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 import { ProjectLinks, ProjectRow, StackList } from "@/components/projects/project-card"
+import Timeline from "@/components/timeline"
 import { pixelFont } from "@/lib/fonts"
-import { getCaseStudy, olderProjects, otherProjects, profile } from "@/lib/content"
+import { getCaseStudy, olderProjects, otherProjects, profile, skillGroups } from "@/lib/content"
 
 export function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   // Whatever opened the panel, so keyboard users return to it on close.
@@ -79,6 +80,8 @@ export function WorkshopPanel({ onClose }: { onClose: () => void }) {
   )
 }
 
+const houseTitle = `${pixelFont.className} mb-4 text-xs leading-relaxed text-primary`
+
 export function HousePanel({ onClose }: { onClose: () => void }) {
   return (
     <Panel title="Meet Arsh" onClose={onClose}>
@@ -87,11 +90,32 @@ export function HousePanel({ onClose }: { onClose: () => void }) {
       ))}
       <ul className="flex flex-wrap gap-x-6 gap-y-3 text-sm">
         <li><a href={profile.resume} download className={linkClass}>Download resume</a></li>
-        <li><Link href="/" className={linkClass}>Experience</Link></li>
-        <li><Link href="/skills" className={linkClass}>Skills</Link></li>
+        <li><a href={`mailto:${profile.email}`} className={linkClass}>{profile.email}</a></li>
         <li><a href={profile.github} target="_blank" rel="noopener noreferrer" className={linkClass}>GitHub</a></li>
         <li><a href={profile.linkedin} target="_blank" rel="noopener noreferrer" className={linkClass}>LinkedIn</a></li>
       </ul>
+      <section className="border-t-4 border-border pt-5">
+        <h3 className={houseTitle}>Experience and education</h3>
+        <Timeline />
+      </section>
+      <section className="border-t-4 border-border pt-5">
+        <h3 className={houseTitle}>Skills</h3>
+        <div className="space-y-5">
+          {skillGroups.map(({ category, skills }) => (
+            <div key={category}>
+              <h4 className="mb-2 text-sm font-bold">{category}</h4>
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {skills.map((skill) => (
+                  <li key={skill.name} className="border-l-4 border-primary bg-background px-3 py-2 text-sm">
+                    <span className="font-medium">{skill.name}</span>
+                    {skill.usedIn && <span className="block text-xs text-muted-foreground">{skill.usedIn}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
     </Panel>
   )
 }

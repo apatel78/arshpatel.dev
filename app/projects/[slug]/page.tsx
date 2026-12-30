@@ -3,7 +3,6 @@ import Image from "next/image"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ProjectLinks, StackList } from "@/components/projects/project-card"
-import Tabs from "@/components/tabs"
 import { featuredProjects, getCaseStudy } from "@/lib/content"
 
 type Props = { params: Promise<{ slug: string }> }
@@ -26,13 +25,12 @@ export default async function CaseStudyPage({ params }: Props) {
 
   return (
     <div className="container mx-auto px-4">
-      <Tabs activeTab="projects" />
-      <article className="mx-auto max-w-3xl space-y-10 py-8">
+      <article className="mx-auto max-w-3xl space-y-10 py-10">
         <header className="space-y-4">
-          <Link href="/projects" className="text-sm text-muted-foreground hover:text-foreground">
-            &larr; All projects
+          <Link href="/#work" className="text-sm text-muted-foreground hover:text-foreground">
+            &larr; All my work
           </Link>
-          <h1 className="text-3xl font-bold text-primary">{project.name}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">{project.name}</h1>
           <p className="text-sm text-muted-foreground">
             {project.kind} · {project.dates}
           </p>
@@ -48,33 +46,33 @@ export default async function CaseStudyPage({ params }: Props) {
             height={project.image.height}
             sizes="(min-width: 768px) 768px, 100vw"
             priority
-            className="rounded-xl ring-1 ring-border"
+            className="rounded-lg border border-border"
           />
         )}
 
         <section className="space-y-3">
-          <h2 className="text-xl font-bold">The problem</h2>
+          <h2 className="text-xl font-semibold tracking-tight">The problem</h2>
           <p>{problem}</p>
         </section>
         <section className="space-y-3">
-          <h2 className="text-xl font-bold">My role</h2>
+          <h2 className="text-xl font-semibold tracking-tight">My role</h2>
           <p>{role}</p>
         </section>
         <section className="space-y-4">
-          <h2 className="text-xl font-bold">What I built</h2>
+          <h2 className="text-xl font-semibold tracking-tight">What I built</h2>
           {decisions.map((decision) => (
-            <div key={decision.title} className="rounded-xl bg-card p-6 text-card-foreground">
-              <h3 className="mb-2 font-bold">{decision.title}</h3>
+            <div key={decision.title} className="panel p-5">
+              <h3 className="mb-2 font-semibold">{decision.title}</h3>
               <p className="text-sm leading-relaxed">{decision.body}</p>
             </div>
           ))}
         </section>
         <section className="space-y-3">
-          <h2 className="text-xl font-bold">The result</h2>
+          <h2 className="text-xl font-semibold tracking-tight">The result</h2>
           <p>{result}</p>
         </section>
         <section className="space-y-3">
-          <h2 className="text-xl font-bold">Built with</h2>
+          <h2 className="text-xl font-semibold tracking-tight">Built with</h2>
           <StackList stack={project.stack} />
         </section>
       </article>

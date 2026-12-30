@@ -24,7 +24,7 @@ export const PLACES: Place[] = [
   { id: "lumaurel", x: 2, y: 8, width: 6, height: 4, sign: "LUMAUREL", name: "Lumaurel: my finance app", action: "See Lumaurel" },
   { id: "flexspotff", x: 24, y: 8, width: 6, height: 4, sign: "FLEXSPOT", name: "FlexspotFF: fantasy football", action: "See FlexspotFF" },
   { id: "zf", x: 2, y: 16, width: 6, height: 4, sign: "ZF", name: "ZF: vehicle software", action: "See my work at ZF" },
-  { id: "house", x: 10, y: 16, width: 4, height: 4, sign: "ARSH", name: "Arsh's house: about me", action: "Meet Arsh" },
+  { id: "house", x: 10, y: 16, width: 4, height: 4, sign: "ARSH", name: "Arsh's house: experience and skills", action: "Meet Arsh" },
   { id: "mail", x: 18, y: 16, width: 4, height: 4, sign: "MAIL", name: "Post office: contact me", action: "Send me a message" },
   { id: "workshop", x: 24, y: 16, width: 6, height: 4, sign: "WORKSHOP", name: "Workshop: smaller projects", action: "See smaller projects" },
 ]

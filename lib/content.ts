@@ -21,6 +21,7 @@ export interface Project {
   stack: string[]
   links: ProjectLink[]
   image?: { src: string; alt: string; width: number; height: number }
+  art?: string // a pixel picture for the card when there is no screenshot
   caseStudy?: CaseStudy
 }
 
@@ -32,11 +33,90 @@ export const profile = {
   github: "https://github.com/apatel78",
   linkedin: "https://www.linkedin.com/in/arsh-patel1/",
   resume: "/Resume_ArshPatel.pdf",
+  email: "arshpatel2001@gmail.com", // The one on the resume
   bio: [
     "I'm Arsh, a software engineer who works in C++ and across the full stack. I spent more than three years at ZF building safety-critical vehicle communication software, along with the web tools and test automation engineers used to ship it.",
     "Lately I've been building Lumaurel, a self-hosted personal finance app in Rust and React, and contributing new games to FlexspotFF, an open source fantasy football site.",
   ],
 }
+
+export interface Experience {
+  title: string
+  place: string
+  dates: string[]
+  points: string[]
+}
+
+export const experience: Experience[] = [
+  {
+    title: "Software Engineer",
+    place: "ZF",
+    dates: ["Jan 2023 - Sep 2026"],
+    points: [
+      "Owned the core communication codebase: real-time C++ that synchronizes data between safety-critical software modules.",
+      "Maintained the network validation layer, using checksums and sequence tracking to catch corrupted, stale or missing data on 1-500 ms channels.",
+      "Built a full-stack engineering platform with React, Node.js, GraphQL and PostgreSQL that saves 5,000 engineering hours a year for 13 engineers on two teams.",
+      "Cut release timelines by 20% with automated workflows that run static analysis and unit-test generation in parallel.",
+      "Reduced human error by 20% per release with containerized services that turn source and customer files into configuration and code.",
+      "Built a test automation framework, including automatic test generation, used to eliminate regression defects across 9 engineering teams.",
+    ],
+  },
+  {
+    title: "Software Engineer Co-Op",
+    place: "ZF",
+    dates: ["Jan 2022 - Sep 2022", "May 2021 - Sep 2021"],
+    points: [
+      "Saved $10M in hardware costs with a Python CI/CD pipeline that ran virtual ECU builds and tests from Git commits overnight, cutting debugging cycles by 50%.",
+      "Cut code review preparation time by 50% with a workflow tool connecting Git, PTC Integrity and Jenkins.",
+      "Developed a Python flashing tool with a simplified factory interface, so ECUs from a canceled contract could be safely reused.",
+    ],
+  },
+  { title: "B.S. in Computer Science Engineering", place: "University of Michigan", dates: ["Dec 2022"], points: [] },
+]
+
+interface Skill {
+  name: string
+  category: string
+  strength: number // Higher goes first. Not shown.
+  usedIn?: string
+}
+
+const skills: Skill[] = [
+  { name: "Vercel", category: "Cloud and DevOps", strength: 70, usedIn: "Sleeper Roster Tracker, this site" },
+  { name: "AWS", category: "Cloud and DevOps", strength: 95, usedIn: "ZF, Lumaurel" },
+  { name: "Docker", category: "Cloud and DevOps", strength: 90, usedIn: "ZF, Lumaurel" },
+  { name: "Kubernetes", category: "Cloud and DevOps", strength: 85, usedIn: "ZF" },
+  { name: "Jenkins", category: "Cloud and DevOps", strength: 60, usedIn: "ZF" },
+  { name: "PostgreSQL", category: "Databases and Query", strength: 95, usedIn: "ZF, Lumaurel, FlexspotFF" },
+  { name: "GraphQL", category: "Databases and Query", strength: 90, usedIn: "ZF" },
+  { name: "MySQL", category: "Databases and Query", strength: 60 },
+  { name: "Prisma ORM", category: "Databases and Query", strength: 85, usedIn: "FlexspotFF" },
+  { name: "MongoDB", category: "Databases and Query", strength: 70, usedIn: "PassMan" },
+  { name: "C", category: "Languages", strength: 75 },
+  { name: "TypeScript & JavaScript", category: "Languages", strength: 94, usedIn: "ZF, Lumaurel, FlexspotFF" },
+  { name: "Python", category: "Languages", strength: 93, usedIn: "ZF, Strong Workout Tracker" },
+  { name: "C++", category: "Languages", strength: 95, usedIn: "ZF" },
+  { name: "Rust", category: "Languages", strength: 92, usedIn: "Lumaurel" },
+  { name: "C#", category: "Languages", strength: 70, usedIn: "Schedule I mods" },
+  { name: "R", category: "Languages", strength: 50 },
+  { name: "Verilog", category: "Languages", strength: 50 },
+  { name: "React", category: "Frameworks and Tools", strength: 95, usedIn: "ZF, Lumaurel, FlexspotFF" },
+  { name: "Next.js", category: "Frameworks and Tools", strength: 90, usedIn: "Sleeper Roster Tracker, this site" },
+  { name: "Remix", category: "Frameworks and Tools", strength: 88, usedIn: "FlexspotFF" },
+  { name: "Vector Tools", category: "Frameworks and Tools", strength: 80, usedIn: "ZF" },
+  { name: "Flask", category: "Frameworks and Tools", strength: 60 },
+  { name: "Cypress", category: "Frameworks and Tools", strength: 75, usedIn: "FlexspotFF" },
+  { name: "Jira", category: "Frameworks and Tools", strength: 60 },
+]
+
+/** Every skill by category, strongest first. */
+export const skillGroups = ["Languages", "Frameworks and Tools", "Databases and Query", "Cloud and DevOps"].map((category) => ({
+  category,
+  skills: skills.filter((skill) => skill.category === category).sort((a, b) => b.strength - a.strength),
+}))
+
+/** Only skills used in a job or project, for the home page. The house in town has all of them. */
+export const provenSkills = skillGroups.map(({ category, skills }) => ({ category, skills: skills.filter((skill) => skill.usedIn) }))
 
 export const featuredProjects: Project[] = [
   {
@@ -82,6 +162,7 @@ export const featuredProjects: Project[] = [
   },
   {
     slug: "flexspotff",
+    art: "/play/flexspot.png",
     name: "FlexspotFF",
     kind: "Open source contributor",
     dates: "Aug 2024 - Present",
@@ -123,6 +204,7 @@ export const featuredProjects: Project[] = [
   },
   {
     slug: "zf",
+    art: "/play/zf.png",
     name: "Vehicle communication software at ZF",
     kind: "Work",
     dates: "2021 - 2026",

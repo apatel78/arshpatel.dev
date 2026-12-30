@@ -1,30 +1,39 @@
 import Image from "next/image"
 import Link from "next/link"
-import { pixelFont } from "@/lib/fonts"
 
-/** The way into the game from the home page. */
+/** The top of the home page: into the game, or down to the work. */
 export default function PlayBanner() {
   return (
-    <Link
-      href="/play"
-      className={`${pixelFont.className} group relative mx-auto mt-8 block max-w-3xl overflow-hidden border-4 border-[#0d1020] bg-[#0b2b38] text-white outline-none ring-4 ring-[#00c9ae] transition hover:ring-[#ffd166] focus-visible:ring-[#ffd166]`}
+    <section
+      aria-label="Start here"
+      className="panel mx-auto mt-8 max-w-3xl overflow-hidden"
     >
-      <Image
-        src="/play/town.png"
-        alt=""
-        width={512}
-        height={187}
-        unoptimized
-        priority
-        className="h-44 w-full object-cover object-top [image-rendering:pixelated] sm:h-64"
-      />
-      <span className="flex flex-col items-center justify-between gap-4 p-4 text-center sm:flex-row sm:text-left">
-        <span>
-          <span className="block text-sm leading-relaxed text-[#ffd166] sm:text-base">Walk around my world</span>
-          <span className="mt-2 block text-[10px] leading-relaxed">Visit my projects, or play football in the stadium.</span>
-        </span>
-        <span className="pixel-button shrink-0 text-base group-hover:bg-[#ffe08a]">Play</span>
-      </span>
-    </Link>
+      {/* The Play button below goes to the same place, so this isn't a second stop for the keyboard. */}
+      <Link href="/play" tabIndex={-1} aria-hidden className="block overflow-hidden">
+        <Image
+          src="/play/town.png"
+          alt=""
+          width={512}
+          height={187}
+          unoptimized
+          priority
+          className="h-44 w-full object-cover object-top transition-transform duration-500 [image-rendering:pixelated] motion-safe:hover:scale-[1.03] sm:h-64"
+        />
+      </Link>
+      <div className="flex flex-col items-center justify-between gap-5 border-t border-border p-5 text-center md:flex-row md:text-left">
+        <div>
+          <p className="font-pixel text-xs leading-relaxed">Walk around my world</p>
+          <p className="mt-1.5 text-sm text-muted-foreground">Visit my projects, or play football in the stadium.</p>
+        </div>
+        <div className="flex shrink-0 flex-wrap justify-center gap-3">
+          <Link href="/play" className="btn btn-primary !px-6">
+            Play
+          </Link>
+          <a href="#work" className="btn">
+            View my work
+          </a>
+        </div>
+      </div>
+    </section>
   )
 }

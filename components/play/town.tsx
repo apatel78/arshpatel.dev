@@ -18,7 +18,7 @@ import {
   TOWN,
   trees,
 } from "@/lib/game/town"
-import { drawTown, drawTree, label, TILE } from "@/lib/game/town-art"
+import { drawAir, drawTown, drawTree, drawWater, label, TILE } from "@/lib/game/town-art"
 
 const KEYS: Record<string, [number, number]> = {
   arrowup: [0, -1], w: [0, -1],
@@ -49,11 +49,13 @@ export default function Town({ start = START, paused, onOpen }: TownProps) {
   const walk = useRef<{ path: Tile[]; open: Place | null } | null>(null)
   const camera = useRef({ x: 0, y: 0 })
   const time = useRef(0)
+  const calm = useRef(false) // keeps the scenery still for anyone who asked for less motion
   const [near, setNear] = useState<Place | null>(null)
   const [walked, setWalked] = useState(false)
 
   useEffect(() => {
     let stale = false
+    calm.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     // The signs are drawn with the pixel font, so wait for it.
     document.fonts
       .load(`8px ${font}`)
@@ -157,6 +159,8 @@ export default function Town({ start = START, paused, onOpen }: TownProps) {
     }
     camera.current = cam
     ctx.drawImage(images.town, -cam.x, -cam.y)
+    const breeze = calm.current ? 0 : time.current
+    drawWater(ctx, cam, breeze)
 
     const person = (sheet: Sheet, at: Tile, facing: Facing, frame: number) => {
       const x = Math.round(at.x * TILE - SPRITE.width / 2) - cam.x
@@ -175,6 +179,7 @@ export default function Town({ start = START, paused, onOpen }: TownProps) {
       draw: () => person(images.player, me.at, me.facing, me.moving ? runFrame(time.current) : 0),
     })
     things.sort((a, b) => a.y - b.y).forEach((thing) => thing.draw())
+    drawAir(ctx, cam, breeze)
 
     // A bouncing arrow over every door. The stadium's says PLAY.
     const bounce = Math.floor(time.current * 3) % 2

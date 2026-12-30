@@ -104,14 +104,47 @@ export function makeCrowd(width: number, height: number) {
 
 function drawSky(ctx: Ctx, view: View) {
   const { width, horizon } = view
-  const bands = ["#141a3a", "#1f2352", "#33296b", "#54307b", "#823a80", "#b94c78"]
+  const bands = ["#10153a", "#171b48", "#1f2256", "#2b2865", "#3d2e74", "#57357f", "#7a3f85", "#a24c82", "#c8607c", "#e57f74"]
+  const tall = horizon / bands.length
   bands.forEach((color, i) => {
+    const top = Math.floor(tall * i)
     ctx.fillStyle = color
-    ctx.fillRect(0, Math.floor((horizon * i) / bands.length), width, Math.ceil(horizon / bands.length) + 1)
+    ctx.fillRect(0, top, width, Math.ceil(tall) + 1)
+    // Two rows of dots blend each band into the one above.
+    if (i) for (let x = 0; x < width; x += 2) {
+      ctx.fillRect(x, top - 1, 1, 1)
+      if (x % 4 === 0) ctx.fillRect(x + 1, top - 2, 1, 1)
+    }
   })
   ctx.fillStyle = "#ffffff"
   const slide = Math.round(view.yaw * view.focal)
-  for (let i = 0; i < 40; i++) ctx.fillRect((((i * 73 - slide) % width) + width) % width, (i * 37) % Math.floor(horizon * 0.6), 1, 1)
+  for (let i = 0; i < 46; i++) {
+    ctx.globalAlpha = i % 3 ? 0.55 : 1
+    ctx.fillRect((((i * 73 - slide) % width) + width) % width, (i * 37) % Math.floor(horizon * 0.6), 1, 1)
+  }
+  ctx.globalAlpha = 1
+  drawSkyline(ctx, view)
+}
+
+/** A city past the stands, far enough away that only turning your head moves it. */
+function drawSkyline(ctx: Ctx, view: View) {
+  const { width, horizon, focal, yaw } = view
+  const base = Math.round(horizon * 0.98)
+  const wide = 13
+  const slide = Math.round(yaw * focal * 0.9)
+  for (let i = Math.floor((slide - width) / wide); i <= Math.ceil((slide + width) / wide); i++) {
+    const n = Math.abs(Math.sin(i * 91.7) * 4375.85) % 1
+    const x = Math.round(width / 2 + i * wide - slide)
+    if (x > width || x + wide < 0) continue
+    const tall = Math.round(Math.min(horizon, 105) * (0.42 + n * 0.32)) // an upright phone has a lot of sky; leave some of it empty
+    ctx.fillStyle = n > 0.5 ? "#241f4d" : "#2c2558"
+    ctx.fillRect(x, base - tall, wide, tall)
+    if (n > 0.8) ctx.fillRect(x + 6, base - tall - 6, 1, 6)
+    ctx.fillStyle = "#f3b96b"
+    for (let row = 3; row < tall * 0.6; row += 4) {
+      for (let col = 2; col < wide - 2; col += 3) if (Math.abs(Math.sin(i * 17 + row * 5.3 + col * 2.1) * 999) % 1 > 0.62) ctx.fillRect(x + col, base - tall + row, 1, 2)
+    }
+  }
 }
 
 /** The stands wrap around the field, so every column of pixels finds how far away the wall is. */
@@ -479,7 +512,10 @@ export function drawHands(ctx: Ctx, view: View, pull: number, aim: number, holdi
     block("#0d1020", -4, -3, 8, 7)
     block("#b5602c", -2, -4, 4, 9)
     block("#b5602c", -3, -2, 6, 5)
+    block("#8f4720", 2, -2, 1, 5)
+    block("#8f4720", -1, 4, 3, 1)
     block("#d9824a", -2, -3, 1, 6)
+    block("#eda06a", -2, -2, 1, 2)
     block("#ffffff", 0, -2, 1, 5)
     block("#ffffff", -1, -1, 3, 1)
     block("#ffffff", -1, 1, 3, 1)
@@ -490,7 +526,13 @@ export function drawHands(ctx: Ctx, view: View, pull: number, aim: number, holdi
     block("#0d1020", at(-9, 7), 1 + drop, 7, 14)
     block("#a9683f", at(-8, 5), 2 + drop, 5, 5)
     block("#c98a62", at(-8, 5), 2 + drop, 5, 1)
+    // Fingers, then a striped sleeve with a shaded side
+    for (const finger of [-7, -5]) block("#8a5130", at(finger, 0.5), 3 + drop, 0.5, 2.5)
+    block("#8a5130", at(-4, 1), 3 + drop, 1, 3)
     block("#f4f4f4", at(-8, 5), 6 + drop, 5, 1)
     block("#12657f", at(-8, 5), 7 + drop, 5, 8)
+    block("#1d8aa8", at(-8, 1), 7 + drop, 1, 8)
+    block("#0c4a5e", at(-4, 1), 7 + drop, 1, 8)
+    block("#00c9ae", at(-8, 5), 9 + drop, 5, 1)
   }
 }
