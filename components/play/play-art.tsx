@@ -1,13 +1,25 @@
 import { ROUTE_COLORS } from "@/lib/game/field-art"
-import { gapAt, type RunCall } from "@/lib/game/handoff"
-import { PLAYS, receiverAt, startsOf } from "@/lib/game/routes"
+import { backAt, gapAt, type RunCall } from "@/lib/game/handoff"
+import { callName, type PlayCall } from "@/lib/game/play-menu"
+import type { Point } from "@/lib/game/throw"
+import { playOf, receiverAt, startsOf } from "@/lib/game/routes"
 
 const TOP = 21 // yards downfield that fit
 
-/** The play from above, like a page of a playbook. */
-export default function PlayArt({ play }: { play: number }) {
-  const { name, routes } = PLAYS[play]
-  const starts = startsOf(PLAYS[play])
+/** A play from above, with a dot for everyone on defense once they've lined up. */
+export default function CallArt({ call, defense = [] }: { call: PlayCall; defense?: Point[] }) {
+  return call.kind === "run" ? <RunArt run={call.run} label={callName(call)} defense={defense} /> : <PassArt play={call.play} defense={defense} />
+}
+
+/** top is where the line of scrimmage is drawn. */
+function Dots({ defense, top }: { defense: Point[]; top: number }) {
+  return defense.map(({ x, z }, i) => <circle key={i} cx={x} cy={top - Math.max(1.4, z)} r={i < 4 ? 0.75 : 1.15} fill="#ff4d5e" stroke="#0d1020" strokeWidth={0.35} />)
+}
+
+/** A pass from above, like a page of a playbook. */
+function PassArt({ play, defense }: { play: number; defense: Point[] }) {
+  const { name, routes } = playOf(play)
+  const starts = startsOf(playOf(play))
   return (
     <svg viewBox={`-27.5 -1 55 ${TOP + 6}`} role="img" aria-label={`${name}: 1 runs a ${routes[0]}, 2 a ${routes[1]}, 3 a ${routes[2]}`} className="block w-full bg-[#1f5f2b]">
       {[TOP - 10, TOP - 20].map((y) => (
@@ -34,25 +46,30 @@ export default function PlayArt({ play }: { play: number }) {
           </g>
         )
       })}
+      <Dots defense={defense} top={TOP} />
     </svg>
   )
 }
 
 /** A run from above: the back's path through the gap it's meant for. */
-export function RunArt({ run: { kind, side, gap } }: { run: RunCall }) {
+function RunArt({ run, label, defense }: { run: RunCall; label: string; defense: Point[] }) {
+  const { kind, side, gap } = run
   const x = gapAt(gap, 1)
-  const start = -side * 2.2
-  // Closer in than a pass, since it all happens at the line
+  const start = backAt(run, 0).x
+  const bend = kind === "outside" || kind === "toss" ? x : -side * 0.5
+  const fake = kind === "counter" ? `L${start - side * 2.4} 4.4` : ""
+  // Closer in than a pass, since it all happens at the line, unless the whole defense has to fit
   return (
-    <svg viewBox="-13 -8 26 15.4" role="img" aria-label={`${kind === "draw" ? "A draw" : `An ${kind} run`} to the ${side < 0 ? "left" : "right"}`} className="block w-full bg-[#1f5f2b]">
-      <path d="M-13 0H13" stroke="#3b82f6" strokeWidth={0.4} />
+    <svg viewBox={defense.length ? "-22 -15 44 22.4" : "-13 -8 26 15.4"} role="img" aria-label={label} className="block w-full bg-[#1f5f2b]">
+      <path d="M-22 0H22" stroke="#3b82f6" strokeWidth={0.4} />
       {[-3.6, -1.8, 0, 1.8, 3.6].map((at) => (
         <rect key={at} x={at - 0.55} y={0.5} width={1.1} height={1.1} fill="#ffffff" />
       ))}
       <circle cx={0} cy={4.6} r={0.6} fill="#ffffff" />
-      <path d={`M${start} 5.3Q${kind === "outside" ? x : -side * 0.5} 5 ${x} 1V-5`} fill="none" stroke="#ffd21f" strokeWidth={0.6} strokeDasharray={kind === "draw" ? "1.2 0.7" : undefined} />
+      <path d={`M${start} 5.3${fake}Q${bend} 5 ${x} 1V-5`} fill="none" stroke="#ffd21f" strokeWidth={0.6} strokeDasharray={kind === "draw" ? "1.2 0.7" : undefined} />
       <path d="M-1.1 0L0 -1.8L1.1 0Z" transform={`translate(${x} -5)`} fill="#ffd21f" />
       <circle cx={start} cy={5.3} r={0.8} fill="#ffd21f" />
+      <Dots defense={defense} top={0} />
     </svg>
   )
 }

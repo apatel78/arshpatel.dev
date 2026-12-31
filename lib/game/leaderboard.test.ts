@@ -1,0 +1,100 @@
+import { afterEach, describe, expect, it, vi } from "vitest"
+import type { PlayOutcome } from "./downs"
+import { applyPlay, newRun, tick } from "./drive"
+import { initialsFrom, makesTop, type Played, replay, TOP } from "./leaderboard"
+import { dice } from "./rng"
+import { newTicket, readTicket } from "../tickets"
+import { saveScore, topScores } from "../scores"
+import { tooMany } from "../people"
+
+/** A whole run the way the game plays it, and what the browser would send. */
+function playRun(seed: number) {
+  const random = dice(seed)
+  const plays: Played[] = []
+  let run = newRun()
+  let real = 0
+  while (!run.over) {
+    for (let time = 0; time < 1 + random() * 4; time += 1 / 60) run = tick(run, 1 / 60)
+    const yards = Math.round(random() * 40) - 5
+    const outcomes: PlayOutcome[] = [
+      { kind: "complete", yards, after: Math.max(0, yards - 10) }, { kind: "run", yards }, { kind: "run", yards, by: "back" },
+      { kind: "incomplete" }, { kind: "sack" }, { kind: "intercepted" }, { kind: "fumbled", yards },
+    ]
+    const outcome = outcomes[Math.floor(random() * outcomes.length)]
+    plays.push({ left: run.secondsLeft, outcome })
+    run = applyPlay(run, outcome)
+    real += 6
+  }
+  return { run, plays, real }
+}
+
+describe("playing a run back", () => {
+  it("gets the same score as the game, after a trip through JSON", () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const { run, plays, real } = playRun(seed)
+      expect(replay(JSON.parse(JSON.stringify(plays)), real)).toEqual(run)
+    }
+  })
+  it("turns away runs that didn't finish, went too fast or were made up", () => {
+    const { plays, real } = playRun(3)
+    const change = (played: unknown) => [played, ...plays.slice(1)]
+    expect(replay(plays, 20)).toBeNull()
+    expect(replay(plays.slice(0, -1), real)).toBeNull()
+    expect(replay([...plays, plays[0]], real)).toBeNull()
+    for (const bad of [null, "x", {}, [], [null], change({ left: 999, outcome: { kind: "sack" } }), change({ left: 135, outcome: { kind: "sack" } }),
+      change({ left: -1, outcome: { kind: "sack" } }), change({ left: 130, outcome: { kind: "complete", yards: 5000 } }),
+      change({ left: 130, outcome: { kind: "complete", yards: 1.5 } }), change({ left: 130, outcome: { kind: "field goal" } }), change({ left: 130 })]) {
+      expect(replay(bad, 9999)).toBeNull()
+    }
+  })
+})
+
+describe("getting on the board", () => {
+  it("takes three letters, and not rude ones", () => {
+    expect(initialsFrom("ARS")).toBe("ARS")
+    for (const bad of ["AR", "ars", "ARSH", "A1B", "ASS", 5, null, "ABC\n"]) expect(initialsFrom(bad)).toBeNull()
+  })
+  it("needs a score above zero that beats the last one", () => {
+    const full = Array.from({ length: TOP }, (_, i) => ({ initials: "ABC", score: 1000 - i * 10, touchdowns: 0 }))
+    expect([makesTop([], 0), makesTop([], -50), makesTop([], 5), makesTop(full, 910), makesTop(full, 911)]).toEqual([false, false, true, false, true])
+  })
+})
+
+describe("tickets", () => {
+  it("says which mode and how long ago, and can't be changed, reused for days or forged", () => {
+    const ticket = newTicket("hard", 1_000_000)
+    expect(readTicket(ticket, 1_060_000)).toMatchObject({ mode: "hard", elapsed: 60 })
+    for (const bad of [ticket.replace("hard", "easy"), ticket.replace("1000000", "1"), ticket.slice(0, -1), "", "a.b.c.d", null]) expect(readTicket(bad, 1_060_000)).toBeNull()
+    expect(readTicket(ticket, 1_000_000 + 4 * 3600_000)).toBeNull()
+    expect(readTicket(ticket, 0)).toBeNull()
+  })
+})
+
+describe("keeping scores without a database", () => {
+  afterEach(() => vi.unstubAllEnvs())
+  it("sorts them, keeps the modes apart, marks your own and saves a run once", async () => {
+    vi.stubEnv("DATABASE_URL", "")
+    const save = (id: string, score: number, mode: "easy" | "hard" = "easy") => saveScore({ id, mode, initials: "ABC", score, touchdowns: 1 })
+    for (let i = 0; i < 12; i++) await save(`e${i}`, 100 + i)
+    await save("e11", 9999)
+    await save("h", 5, "hard")
+    const boards = await topScores("e11")
+    expect(boards.easy).toHaveLength(TOP)
+    expect(boards.easy[0]).toEqual({ initials: "ABC", score: 111, touchdowns: 1, mine: true })
+    expect(boards.easy[1]).toEqual({ initials: "ABC", score: 110, touchdowns: 1 })
+    expect(boards.hard).toEqual([{ initials: "ABC", score: 5, touchdowns: 1 }])
+  })
+  it("won't pretend to save on the live site", async () => {
+    vi.stubEnv("DATABASE_URL", "")
+    vi.stubEnv("VERCEL", "1")
+    await expect(topScores()).rejects.toThrow()
+  })
+})
+
+it("slows down a visitor who asks too often, and nobody else", () => {
+  const from = (ip: string) => new Request("http://localhost", { headers: { "x-forwarded-for": ip } })
+  const tries = Array.from({ length: 13 }, () => tooMany(from("1.1.1.1"), 1000))
+  expect(tries.filter(Boolean)).toHaveLength(1)
+  expect(tooMany(from("2.2.2.2"), 1000)).toBe(false)
+  expect(tooMany(from("1.1.1.1"), 62_000)).toBe(false)
+})

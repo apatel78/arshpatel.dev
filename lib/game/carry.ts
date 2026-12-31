@@ -24,7 +24,7 @@ export interface CarryStyle {
   falls?: number // seconds of running they still gain while going down
   grace?: { lasts: number; room: number; shoved: number } // seconds at the start when nobody can tackle, how far off the runner keeps them, and how long the ones held off stumble afterwards
   cut?: { near: number; sharp: number; dazed: number; recharge: number; burst: number; lasts: number } // a sudden turn makes one defender ahead, this near and coming in, miss a step, and the runner is this many times faster for a moment
-  whiff?: { near: number; behind: number; recharge: number; lasts: number; speed: number } // a move with nobody that near, or behind that near: how many times longer the next one takes, and how long and how much it slows the runner
+  whiff?: { near: number; behind: number; early: number; soon: number; recharge: number; lasts: number; speed: number } // a move with nobody that near, or behind that near: how many times longer the next one takes, or only soon times when someone is within early yards, and how long and how much it slows the runner
   pursuit?: Pursuit // without it, chasers only guess a little way ahead
   block?: Blocking // for teammates who are free to block
 }
@@ -87,6 +87,7 @@ export interface Carry {
   wait: number // and how long that was at first, so a bar can show it
   cutIn: number // seconds until a sharp turn can fool someone again
   slowed: number // seconds left of having wasted a move
+  early: boolean // whether that was only pressed too soon, with someone on the way
   burst: number // and of the speed from a sharp turn that worked
   end: null | "tackled" | "out" | "score"
 }
@@ -127,6 +128,7 @@ export function startCarry(style: CarryStyle, { runner, defenders, rushers, bloc
     wait: recharge,
     cutIn: 0,
     slowed: 0,
+    early: false,
     burst: 0,
     end: null,
   }
@@ -156,8 +158,9 @@ export function makeMove(run: Carry, kind: Move, side: number, unlucky = false):
   // With nobody there to beat, it's wasted instead.
   const failed = unlucky && !wasted
   const move = { kind, side: Math.sign(side) || (closest.x > run.runner.x ? -1 : 1), left: lasts, failed }
-  const wait = recharge * (wasted ? whiff.recharge : 1)
-  const next = { ...run, move, moves: run.moves + 1, reader: failed ? readerOf(run) : -1, recharge: wait, wait, slowed: wasted ? lasts + whiff.lasts : 0, tired: run.tired + tires, cutIn: Math.max(run.cutIn, AFTER_MOVE) }
+  const early = Boolean(wasted && [...run.defenders, ...run.rushers].some((body) => !body.down && gap(body, run.runner) <= whiff.early))
+  const wait = recharge * (wasted ? (early ? whiff.soon : whiff.recharge) : 1)
+  const next = { ...run, move, moves: run.moves + 1, reader: failed ? readerOf(run) : -1, recharge: wait, wait, early, slowed: wasted ? lasts + whiff.lasts : 0, tired: run.tired + tires, cutIn: Math.max(run.cutIn, AFTER_MOVE) }
   if (kind === "spin" || failed) return next
   const { fools, dazed } = run.style.juke
   const fool = (starts: number[]) => (body: Body, i: number) => (run.elapsed >= starts[i] && gap(body, run.runner) < fools ? { ...body, dazed: whiff ? Math.max(dazed, body.dazed ?? 0) : dazed } : body)
@@ -411,6 +414,16 @@ export function stepCarry(run: Carry, steer: Point, covering: Point[], goal: num
   const end = runner.z + (caught ? Math.max(0, runner.vz) * (style.falls ?? 0) : 0) >= goal ? "score" : out ? "out" : caught ? "tackled" : null
   return { ...run, elapsed, tired, notice, runner, seen, defenders, rushers, blockers, move, recharge: Math.max(0, run.recharge - seconds), cutIn, slowed: Math.max(0, run.slowed - seconds), burst, end }
 }
+
+/** Who made the tackle: whoever is closest and on their feet. */
+export function tacklerOf({ runner, end, defenders, rushers }: Carry): Body | null {
+  if (end !== "tackled") return null
+  const away = (body: Body) => (body.dazed ? 99 : gap(body, runner))
+  return [...defenders, ...rushers].reduce((best, body) => (away(body) < away(best) ? body : best))
+}
+
+/** Whether the tackle came from behind, where the runner couldn't see it. */
+export const fromBehind = (run: Carry) => (tacklerOf(run)?.z ?? Infinity) < run.runner.z - 0.3
 
 /** How ready the next juke or spin is, from 0 to 1. At 1 it always works. */
 export const readyFor = ({ recharge, wait }: Carry) => (recharge > 0 ? 1 - recharge / wait : 1)

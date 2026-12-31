@@ -23,12 +23,12 @@ export const PASSES = {
 
 // The camera for a wide screen and a tall one. Anything in between is a blend.
 export const VIEW = {
-  eye: 2.15, // a tall quarterback's eyes, just over a crouched line
   watch: 4.6, // rises to here once the ball is away, so a blocker can't hide the catch
-  wide: { aspect: 1.4, fov: 60, back: 2, spread: 0.68, turn: 34 }, // back is yards behind the quarterback; turn is how far you can look to each side, in degrees
-  tall: { aspect: 0.5, fov: 88, back: 6.5, spread: 0.42, turn: 40 },
-  runner: { back: 8.2, eye: 5.2, follow: 10 }, // behind a running back, high enough to see the gaps over the line
-  receiver: { back: 6, eye: 3.8, follow: 10 }, // behind a receiver running with the ball, far enough back to see most chasers; follow is how closely it keeps up sideways
+  wide: { aspect: 1.4, fov: 60, eye: 2.15, back: 2, spread: 0.68, turn: 34 }, // back is yards behind the quarterback; turn is how far you can look to each side, in degrees. eye is a tall quarterback's eyes, just over a crouched line
+  // Far enough back on an upright phone to see the outside receivers, and higher, since the line hides more from there
+  tall: { aspect: 0.5, fov: 88, eye: 3.2, back: 11.5, spread: 0.42, turn: 40 },
+  runner: 2.6, // the eyes of a running back, high enough to see the gaps over the line
+  receiver: 2.3, // and of a receiver with the ball
 }
 
 // The rule of thumb: generous when the receiver can reach the ball, harsh when only a defender can.
@@ -124,7 +124,8 @@ export const CATCH_RUN = {
   secure: 0.6, // before the first juke or spin
   // One move at the right moment beats pressing them all the time. With nobody on their feet as near as whiff.near,
   // the move is wasted: the next one takes longer and the runner slows down for a moment.
-  whiff: { near: 2.5, behind: 3, recharge: 2.5, lasts: 0.7, speed: 0.3 },
+  // Pressed a little too soon, with someone within early yards, it takes only soon times as long.
+  whiff: { near: 2.5, behind: 3, early: 6, soon: 1.8, recharge: 2.5, lasts: 0.7, speed: 0.3 },
   juke: { lasts: 0.22, speed: 9, forward: 0.4, fools: 2.1, dazed: 0.2, recharge: 2.2, tires: 0.7 }, // forward is the share of your speed upfield you keep
   spin: { lasts: 0.45, speed: 0.85, reach: 1.25, dazed: 1.25, recharge: 2.1, tires: 0.35 },
   cut: { near: 3.2, sharp: 1.5, dazed: 0.7, recharge: 3, burst: 1.3, lasts: 0.8 }, // a sharp turn right in front of someone, without a move, and the burst of speed it earns
@@ -137,13 +138,29 @@ export const CATCH_RUN = {
 }
 
 // A handoff, up to the moment the back has the ball
+// The kinds of run. gaps is how far from the center it goes, where 3 is around the end. at is seconds from the snap to the handoff.
+// opens is how much more often the called gap opens. fooled is how much later the defense notices, unless they expect a run,
+// and wide is the same when they have to find a way around the line. around is how much longer the line holds.
+interface RunStyle { name: string; gaps: number[]; at: number; opens?: number; fooled?: number; wide?: number; around?: number }
+const style = <Kind extends string>(runs: Record<Kind, RunStyle>) => runs
+export const RUNS = style({
+  inside: { name: "Inside run", gaps: [1, 2], at: 0.45 },
+  outside: { name: "Outside run", gaps: [3], at: 0.45, wide: 0.2, around: 0.35 },
+  draw: { name: "Draw", gaps: [1], at: 1.05, fooled: 0.25 }, // after pretending to pass
+  dive: { name: "Dive", gaps: [1], at: 0.3, fooled: -0.2 }, // straight ahead at once, but everyone sees it coming
+  power: { name: "Power", gaps: [2], at: 0.55, opens: 0.15 }, // the surest hole, but nobody is fooled
+  counter: { name: "Counter", gaps: [2], at: 0.75, fooled: 0.2 }, // a step the wrong way first
+  toss: { name: "Toss", gaps: [3], at: 0.6, wide: 0.25, around: 0.5 }, // all or nothing: already outside when the ball gets there
+})
+
 export const HANDOFF = {
-  quick: 0.45, // seconds from the snap
-  draw: 1.05, // and on a draw, after pretending to pass
+  quick: 0.45, // seconds the back is on the move before getting the ball
   beside: 2.2, // yards to the side of the quarterback the back lines up
   aside: 3.6, // and on a pass, out of the way of the view
   run: 1.3, // and how far they've come by the time they get the ball
   depth: -5.3,
+  fake: 1.1, // yards the back steps the wrong way on a counter
+  toss: 0.3, // seconds a toss is in the air
   opens: { clear: 0.75, met: 0.45 }, // how often the called gap is the one that opens, without and with a linebacker in front of it
   opening: 0.8, // seconds a gap takes to open
   driving: 1.6, // and the line takes to push forward
@@ -165,25 +182,28 @@ export const BACK = {
   chaseTired: { speed: 5.1, fade: [2.6, 4.4] }, // so getting past everyone can go a long way
   secure: 0.3,
   notice: [0.9, 0.15, 0.5], // seconds before the corners, the linebacker and the safety see who has it
-  fooled: 0.25, // later on a draw
-  wide: 0.2, // later on an outside run, since they have to find a way around the line
   ready: 0.4, // sooner when they expect a run
   rushed: 0.85, // and the share of the time the line holds up then
-  around: 0.35, // seconds longer the line holds on an outside run, which takes longer to get there
   edge: 1, // yards inside an end who is guarding an edge where he goes after the runner
   slide: 2, // yards a second a runner stuck behind a lineman slides toward the open gap
   falls: 0.2, // seconds of running they still gain while being tackled
   shed: 1.5, // seconds the line holds the rushers
-  expected: { times: 3, of: 5 }, // handoffs, out of the last few plays, before they crowd the line on hard
+  expected: { times: { easy: 4, hard: 3 }, of: 5 }, // handoffs, out of the last few plays, before they crowd the line
 }
 
 // Each mode stays the same for the whole run. Easy has slower defenders. Hard is the full defense, which also learns.
+// speed, ballSpeed and react are for covering a pass, and chasing is the same for going after a runner.
 // chaseFade is when defenders tire on a run after a catch, in seconds. It's later on easy, where they start out slower.
 // fails is how often the defender sees through a juke or a spin.
+// tight is how much a defender next to the ball counts, for catches and interceptions. Open throws are always caught.
+// arms is how many yards further they reach for a ball on its way past them.
+// runs is for handoffs: how much less often the called gap opens, how many seconds sooner the defense sees who has the ball,
+// the share of the usual time the line holds its blocks, how much of a draw or a counter's trick still works,
+// and how much faster they chase the back.
 // share is how many of all possible throws are good ones, from least to most.
 export const MODES = {
-  easy: { speed: -0.3, ballSpeed: -0.4, react: 0.12, chaseFade: [3.2, 5], fails: 0.1, share: [0.34, 0.6] },
-  hard: { speed: 0.05, ballSpeed: 0.1, react: -0.02, chaseFade: [2.5, 4], fails: 0.2, share: [0.28, 0.54] },
+  easy: { speed: -0.5, ballSpeed: -1.6, react: 0.2, chasing: { speed: -0.3, react: 0.12 }, chaseFade: [3.2, 5], fails: 0.1, tight: 0.35, arms: -0.4, runs: { opens: 0, sooner: 0, holds: 1, fooled: 1, chase: 0 }, share: [0.45, 0.7] },
+  hard: { speed: 0.05, ballSpeed: 0.1, react: -0.02, chasing: { speed: 0.05, react: -0.02 }, chaseFade: [2.5, 4], fails: 0.2, tight: 1.5, arms: 0.2, runs: { opens: 0.1, sooner: 0.22, holds: 0.8, fooled: 0.2, chase: 0.1 }, share: [0.28, 0.54] },
 }
 export type Mode = keyof typeof MODES
 
@@ -226,9 +246,13 @@ export const DRIVE = {
 }
 
 export const SCORE = {
-  perYard: 10,
-  perHandoffYard: 20, // more, since handoffs gain less and use the clock the whole way
+  perYard: 5,
+  perHandoffYard: 10, // more, since handoffs gain less and use the clock the whole way
   touchdown: 1000,
+  // What a bad play takes away, even below zero. A first down on a pass is worth about 75.
+  sack: 25,
+  failedFourth: 75,
+  turnover: 100,
   streakBonus: 0.1, // more for the yards, for each completion in a row after the first
   maxStreak: 6,
   // A play's yards are worth this many times more. Only the best one counts, and touchdowns' own points stay the same.

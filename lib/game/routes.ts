@@ -40,36 +40,59 @@ export interface Receiver {
   jam?: number // seconds lost to a defender at the line
 }
 
+export type Depth = "short" | "medium" | "deep"
+
 export interface Play {
   name: string
+  depth: Depth // how far most of it goes
   slot: "left" | "right" // which side the middle receiver lines up on
   routes: [RouteName, RouteName, RouteName] // left, slot, right
 }
 
-const play = (name: string, slot: Play["slot"], ...routes: Play["routes"]): Play => ({ name, slot, routes })
+const play = (name: string, depth: Depth, slot: Play["slot"], ...routes: Play["routes"]): Play => ({ name, depth, slot, routes })
 
 export const PLAYS = [
-  play("Quick slants", "left", "slant", "out", "slant"),
-  play("Go deep", "left", "go", "cross", "go"),
-  play("Post and curl", "left", "post", "out", "curl"),
-  play("Outs", "left", "out", "slant", "go"),
-  play("Smash", "left", "curl", "corner", "slant"),
-  play("Mesh", "left", "cross", "curl", "post"),
-  play("Flood right", "right", "cross", "out", "go"),
-  play("Levels", "right", "in", "drag", "comeback"),
-  play("Dagger", "right", "drag", "out and up", "in"),
-  play("Wheel", "left", "slant", "wheel", "in"),
-  play("Stick", "right", "slant", "hitch", "go"),
-  play("Slant and go", "left", "slant and go", "flat", "curl"),
-  play("Scissors", "right", "curl", "wheel", "post"),
-  play("Deep cross", "right", "go", "cross", "comeback"),
-  play("Hitches", "left", "hitch", "go", "hitch"),
-  play("Out and up", "right", "in", "flat", "out and up"),
-  play("Double post", "left", "post", "post", "drag"),
-  play("Post corner", "right", "slant", "post corner", "hitch"),
-  play("Drive", "left", "in", "drag", "post"),
-  play("Comebacks", "right", "comeback", "cross", "comeback"),
+  play("Quick slants", "short", "left", "slant", "out", "slant"),
+  play("Go deep", "deep", "left", "go", "cross", "go"),
+  play("Post and curl", "medium", "left", "post", "out", "curl"),
+  play("Outs", "medium", "left", "out", "slant", "go"),
+  play("Smash", "medium", "left", "curl", "corner", "slant"),
+  play("Mesh", "short", "left", "cross", "curl", "post"),
+  play("Flood right", "medium", "right", "cross", "out", "go"),
+  play("Levels", "short", "right", "in", "drag", "comeback"),
+  play("Dagger", "deep", "right", "drag", "out and up", "in"),
+  play("Wheel", "medium", "left", "slant", "wheel", "in"),
+  play("Stick", "short", "right", "slant", "hitch", "go"),
+  play("Slant and go", "deep", "left", "slant and go", "flat", "curl"),
+  play("Scissors", "deep", "right", "curl", "wheel", "post"),
+  play("Deep cross", "deep", "right", "go", "cross", "comeback"),
+  play("Hitches", "short", "left", "hitch", "go", "hitch"),
+  play("Out and up", "deep", "right", "in", "flat", "out and up"),
+  play("Double post", "deep", "left", "post", "post", "drag"),
+  play("Post corner", "medium", "right", "slant", "post corner", "hitch"),
+  play("Drive", "short", "left", "in", "drag", "post"),
+  play("Comebacks", "medium", "right", "comeback", "cross", "comeback"),
+  play("Corner strike", "medium", "left", "hitch", "corner", "post"),
+  play("Slant flat", "short", "left", "slant", "flat", "slant"),
 ]
+
+/** Whether a play's number is for the flipped version. Those come after all the others, in the same order. */
+const isFlipped = (play: number) => Math.floor(play / PLAYS.length) % 2 === 1
+
+/** The number of the same play, the other way around. */
+export const flipPlay = (play: number) => (play % PLAYS.length) + (isFlipped(play) ? 0 : PLAYS.length)
+
+/** A play by its number. */
+export function playOf(play: number): Play {
+  const drawn = PLAYS[play % PLAYS.length]
+  if (!isFlipped(play)) return drawn
+  const [left, slot, right] = drawn.routes
+  const name = drawn.name.replace(/left|right/, (side) => (side === "left" ? "right" : "left"))
+  return { ...drawn, name, slot: drawn.slot === "left" ? "right" : "left", routes: [right, slot, left] }
+}
+
+/** Names a throw the same way on a play and on its flipped version. */
+export const throwOf = (play: number, receiver: number) => `${play % PLAYS.length} ${isFlipped(play) ? 2 - receiver : receiver}`
 
 /** Where the receivers line up, from left to right. */
 export const startsOf = ({ slot }: Play) => [-18, slot === "left" ? -7 : 7, 18]

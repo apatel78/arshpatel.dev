@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { type Carry } from "./carry"
-import { FIELD, type Mode, SCRAMBLE } from "./config"
+import { FIELD, type Mode, RUNS, SCRAMBLE } from "./config"
 import { applyPlay, newRun } from "./drive"
 import { canAct, dodge, lineAt, type LivePlay, luckOf, newPlay, playersAt, scramble, stepPlay, throwBall } from "./live-play"
 import { gapAt, handoffAt, planRun, runAt } from "./handoff"
@@ -18,7 +18,7 @@ function handoff(seed: number, mode: Mode, spread = 0.68, { stacked = false, goa
   const name = `${seed} ${mode} ${spread} ${goal}`
   const plan = plans.get(name) ?? callPlay(playAt(seed, 0), seed * 13, { spread, maxZ: goal + FIELD.endZone - 1, mode })
   plans.set(name, plan)
-  const back = runAt(seed, seed % 3)
+  const back = runAt(seed, seed % 7)
   return newPlay({ plan, goal, breaker: seed % 4, spy: false, luck: luckOf(seed, 0), back, run: planRun(back, plan, seed, stacked) })
 }
 
@@ -68,11 +68,11 @@ const all = (mode: Mode, spread: number, more = {}) => Array.from({ length: 160 
 for (const mode of ["hard", "easy"] as const) for (const spread of [0.68, 0.42]) all(mode, spread)
 
 describe("calling a run", () => {
-  it("deals all three in every three plays, to a gap on the side it says", () => {
-    for (let seed = 0; seed < 30; seed++) for (let count = 0; count < 9; count += 3) {
-      const three = [0, 1, 2].map((i) => runAt(seed, count + i))
-      expect(new Set(three.map(({ kind }) => kind)).size).toBe(3)
-      for (const { side, gap } of three) expect(Math.sign(gapAt(gap, 1))).toBe(side)
+  it("deals every kind before one comes back, to a gap on the side it says", () => {
+    for (let seed = 0; seed < 30; seed++) for (let count = 0; count < 21; count += 7) {
+      const dealt = [0, 1, 2, 3, 4, 5, 6].map((i) => runAt(seed, count + i))
+      expect(new Set(dealt.map(({ kind }) => kind)).size).toBe(Object.keys(RUNS).length)
+      for (const { side, gap } of dealt) expect(Math.sign(gapAt(gap, 1))).toBe(side)
     }
   })
   it("opens the called gap more often than not, and otherwise the one next to it", () => {
@@ -138,20 +138,22 @@ describe("what they remember", () => {
     const legs = Array.from({ length: 6 }).reduce<boolean[]>((so) => rememberRun(so, back(SCRAMBLE.good + 5)), [])
     expect(expectsRun(legs)).toBe(false)
     const scrambles = Array.from({ length: 6 }).reduce<boolean[]>((so) => rememberHandoff(so, { kind: "run", yards: 9 }), [])
-    expect(expectsHandoff(scrambles)).toBe(false)
+    expect(expectsHandoff(scrambles, "hard")).toBe(false)
   })
   it("expects another after three in five plays, and forgets", () => {
     let ground: boolean[] = []
     for (const play of [back(2), { kind: "sack" }, back(1), back(0)] as const) ground = rememberHandoff(ground, play)
-    expect(expectsHandoff(ground)).toBe(true)
+    expect(expectsHandoff(ground, "hard")).toBe(true)
+    expect(expectsHandoff(ground, "easy")).toBe(false) // it takes four there
+    expect(expectsHandoff(rememberHandoff(rememberHandoff(ground, back(1)), back(1)), "easy")).toBe(true)
     for (let i = 0; i < 3; i++) ground = rememberHandoff(ground, { kind: "incomplete" })
-    expect(expectsHandoff(ground)).toBe(false)
+    expect(expectsHandoff(ground, "hard")).toBe(false)
   })
   it("pays double for the yards on a handoff, and keeps the passing streak", () => {
     const run = { ...newRun(), streak: 3 }
-    expect(applyPlay(run, back(6))).toEqual({ ...applyPlay(run, { kind: "run", yards: 6 }), score: 120 })
+    expect(applyPlay(run, back(6))).toEqual({ ...applyPlay(run, { kind: "run", yards: 6 }), score: 60 })
     expect(applyPlay(run, back(-3)).score).toBe(0)
-    expect(applyPlay(run, back(20)).score).toBe(600)
+    expect(applyPlay(run, back(20)).score).toBe(300)
     expect(applyPlay(run, back(6)).streak).toBe(3)
   })
 })
@@ -163,9 +165,9 @@ describe.each([["hard", 0.68], ["hard", 0.42], ["easy", 0.68], ["easy", 0.42]] a
   const share = (runs: number[], at: number) => runs.filter((y) => y >= at).length / runs.length
 
   it("are about right for someone who finds the gap", () => {
-    expect(mean(reads)).toBeGreaterThan(mode === "hard" ? 4 : 5.5)
-    expect(mean(reads)).toBeLessThan(mode === "hard" ? 8 : 8.5)
-    expect(share(reads, 10)).toBeGreaterThan(0.08)
+    expect(mean(reads)).toBeGreaterThan(mode === "hard" ? 3.8 : 5.5)
+    expect(mean(reads)).toBeLessThan(mode === "hard" ? 6 : 8.5)
+    expect(share(reads, 10)).toBeGreaterThan(mode === "hard" ? 0.02 : 0.08)
     expect(share(reads, 60)).toBeLessThan(0.02)
   }, 30_000)
   it("reward finding the gap, and not pressing moves all the time", () => {
@@ -175,11 +177,11 @@ describe.each([["hard", 0.68], ["hard", 0.42], ["easy", 0.68], ["easy", 0.42]] a
     expect(mean(yards("wide", "timed"))).toBeLessThan(mean(reads) - 2)
   }, 30_000)
   it("are worth having on every kind of run, and close to the goal line", () => {
-    for (const kind of ["inside", "outside", "draw"]) {
+    for (const kind of Object.keys(RUNS)) {
       const some = yards("reads", "timed", plays.filter(({ run }) => run!.kind === kind))
-      expect(share(some, 2)).toBeGreaterThan(0.7)
+      expect(share(some, 2)).toBeGreaterThan((kind === "toss" ? 0.55 : 0.7) - (mode === "hard" ? 0.1 : 0)) // a toss is all or nothing
     }
-    expect(share(yards("reads", "timed", all(mode, spread, { goal: 2 })), 2)).toBeGreaterThan(0.75)
+    expect(share(yards("reads", "timed", all(mode, spread, { goal: 2 })), 2)).toBeGreaterThan(mode === "hard" ? 0.55 : 0.75)
   }, 30_000)
   it("are fewer when they expect it", () => {
     expect(mean(yards("reads", "timed", all(mode, spread, { stacked: true })))).toBeLessThan(mean(reads) - 0.7)

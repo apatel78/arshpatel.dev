@@ -20,8 +20,8 @@ export function startScramble(runner: Mover, { defenders, rushers, blockers, mod
     defenders,
     rushers,
     blockers,
-    notice: defenders.map((_, i) => (blitzers.includes(i) ? 0 : (spy ? spyNotice : notice) + MODES[mode].react + i * 0.06)),
+    notice: defenders.map((_, i) => (blitzers.includes(i) ? 0 : (spy ? spyNotice : notice) + MODES[mode].chasing.react + i * 0.06)),
     shed: rushers.map((_, i) => (i === loose ? 0 : shed + ((i * 7) % 4) * 0.3)),
-    speed: COVERAGE.speed + MODES[mode].speed,
+    speed: COVERAGE.speed + MODES[mode].chasing.speed,
   })
 }

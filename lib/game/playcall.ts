@@ -3,7 +3,7 @@ import { CALLS, type CallName, callsIn, type Defense, defendersAt, type Family, 
 import { lookAt } from "./pass"
 import { pocketSeconds } from "./pocket"
 import { dice } from "./rng"
-import { type Plan, PLAYS, receiverAt, startsOf } from "./routes"
+import { type Plan, PLAYS, playOf, receiverAt, startsOf } from "./routes"
 import { throwTo } from "./throw"
 
 export interface Setup {
@@ -17,7 +17,7 @@ export interface Setup {
 export function setUp(play: number, call: CallName, seed: number, { spread = 1, maxZ = Infinity, mode = "hard", watch = [] }: Setup = {}): Plan {
   const roll = dice(seed)
   const [best, worst] = COVERAGE.skill
-  const called = PLAYS[play % PLAYS.length]
+  const called = playOf(play)
   const starts = startsOf(called)
   const { name, family, jobs: drawn } = CALLS[call]
   // The calls are drawn up for a slot receiver on the left, so zones flip over when it's on the right, corners and all.

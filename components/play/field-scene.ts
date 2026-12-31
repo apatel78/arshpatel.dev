@@ -1,5 +1,5 @@
-import { Body, Carry, readyFor } from "@/lib/game/carry"
-import { CATCH, CATCH_RUN, FIELD, THROW, VIEW } from "@/lib/game/config"
+import { Body, Carry, fromBehind, readyFor, tacklerOf } from "@/lib/game/carry"
+import { CATCH, CATCH_RUN, FIELD, HANDOFF, THROW, VIEW } from "@/lib/game/config"
 import { defendersAt, isBlitz } from "@/lib/game/coverage"
 import type { Downs } from "@/lib/game/downs"
 import {
@@ -22,6 +22,7 @@ import {
   type Spot,
   type View,
 } from "@/lib/game/field-art"
+import { calledAt, handoffAt } from "@/lib/game/handoff"
 import { backOn, following, isBullet, landingOf, lineAt, type LivePlay, playersAt, pocketOf, type Result } from "@/lib/game/live-play"
 import { AGAINST } from "@/lib/game/pocket"
 import { playersOnPass, receiverAt } from "@/lib/game/routes"
@@ -31,13 +32,25 @@ import { QB_DEPTH, viewFor } from "@/lib/game/view"
 
 // Draws one frame of the game: where the camera is, then everyone on the field.
 
-export type Phase = "title" | "ready" | "live" | "result" | "over"
+export type Phase = "title" | "huddle" | "ready" | "live" | "result" | "over"
 
 type Ctx = CanvasRenderingContext2D
 
 const KEY_TURN = 1.5 // radians a second
 const AFTER_CATCH = 0.8 // seconds of running before the tackle
-const CLOSE = 1.5 // yards the camera stays behind a runner
+const CLOSE = 1.5 // yards from a runner's eyes to the ball in their hands
+const FALLEN = 1.7 // yards up they are after a tackle with calm on, looking down at whoever made it
+// Going down in a tackle or a sack: onto your back, or onto your face when it came from behind
+const FALL = {
+  lasts: 0.34, // seconds until you hit the ground
+  eye: 0.75, // yards up your eyes are then
+  tip: 0.17, // radians the view rolls to the side
+  up: 0.2, // how far the horizon sinks as you look up, as a share of the screen
+  down: 0.24, // and how far it climbs as you go face first
+  hands: 0.09, // how far the hands drop, as a share of the screen
+}
+
+const TURNING = 5 // how quickly a runner's head turns, slow enough to stay steady
 
 const FADE = 0.15 // seconds to go see-through, or back
 const DUST = 0.45 // seconds it hangs in the air
@@ -83,7 +96,7 @@ export const makeScene = (width: number, height: number): Scene => ({
 export interface Camera {
   back: number // yards behind the quarterback
   facing: number // where the head is turning to, in radians
-  chase: { x: number; from: Pick<View, "x" | "behind" | "eye" | "yaw">; since: number } | null // following a receiver, and where the view was when they caught it
+  chase: { from: Pick<View, "x" | "behind" | "eye" | "yaw">; since: number; eye: number; yaw: number } | null // moving into a receiver's or a back's eyes, and where the view was before
 }
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
@@ -94,37 +107,75 @@ export const paceOf = ({ caught, result }: LivePlay, { chase }: Camera) => {
   return caught && !result ? mix(CATCH_RUN.slow, 1, share ** 2) : 1
 }
 
-/** After a catch, or on a handoff: gets behind the runner and faces downfield. calm goes there at once. */
-function followRunner(view: View, camera: Camera, runner: Point, { back, eye, follow }: typeof VIEW.receiver, seconds: number, calm: boolean) {
-  camera.chase ??= { x: runner.x, from: { x: view.x, behind: view.behind, eye: view.eye, yaw: view.yaw }, since: 0 }
+/** After a catch, or on a handoff: moves into the runner's eyes, and looks where they're going. calm goes there at once, and look turns the head further. */
+function becomeRunner(view: View, camera: Camera, runner: Point & { vx?: number }, eye: number, down: boolean, seconds: number, calm: boolean, look = 0) {
+  camera.chase ??= { from: { x: view.x, behind: view.behind, eye: view.eye, yaw: view.yaw }, since: 0, eye, yaw: 0 }
   const { chase } = camera
   chase.since += seconds
-  // A little late to each side, so a cut or a juke shows
-  chase.x += (runner.x - chase.x) * (1 - Math.exp(-seconds * follow))
+  chase.eye += ((down ? FALLEN : eye) - chase.eye) * (1 - Math.exp(-seconds * 14))
+  chase.yaw += (lookAlong(runner.vx ?? 0) * 0.4 + look - chase.yaw) * (1 - Math.exp(-seconds * TURNING))
   const time = calm ? 1 : Math.min(1, chase.since / CATCH_RUN.handover)
   const share = time * time * (3 - 2 * time)
-  view.x = mix(chase.from.x, chase.x, share)
-  view.behind = mix(chase.from.behind, back - runner.z, share)
-  view.eye = mix(chase.from.eye, eye, share)
-  view.yaw = mix(chase.from.yaw, 0, share)
+  view.x = mix(chase.from.x, runner.x, share)
+  view.behind = mix(chase.from.behind, CLOSE - runner.z, share)
+  view.eye = mix(chase.from.eye, chase.eye, share)
+  view.yaw = mix(chase.from.yaw, chase.yaw, share)
 }
+
+/** Whether this play put whoever has the ball on the ground. */
+const isDown = ({ carry, result }: LivePlay) => result !== null && (carry?.end === "tackled" || (!carry && result.outcome.kind === "sack") || (!carry && result.outcome.kind === "fumbled"))
+
+/** How far down they are, from 0 to 1: faster and faster, then a small bounce off the ground. */
+function fallen(play: LivePlay) {
+  if (!isDown(play)) return 0
+  const { age } = play.result!
+  if (age < FALL.lasts) return (age / FALL.lasts) ** 2
+  const since = age - FALL.lasts
+  return 1 - 0.14 * Math.abs(Math.sin(since * 13)) * Math.exp(-since * 7)
+}
+
+/** Rolls the whole picture around its middle, and brings it closer so the corners stay covered. */
+function roll(ctx: Ctx, { width, height }: View, angle: number) {
+  const size = Math.cos(angle) + Math.max(width / height, height / width) * Math.abs(Math.sin(angle))
+  ctx.save()
+  ctx.translate(width / 2, height / 2)
+  ctx.rotate(angle)
+  ctx.scale(size, size)
+  ctx.drawImage(ctx.canvas, -width / 2, -height / 2)
+  ctx.restore()
+}
+
+/** How far a runner's head turns toward where they're cutting. */
+const lookAlong = (vx: number) => Math.max(-0.45, Math.min(0.45, vx * 0.05))
+
+/** Whether the view is through the eyes of whoever has the ball, and no longer on its way there. */
+const inside = (view: View, carry: Carry | null): carry is Carry => Boolean(carry && carry.runner.z + view.behind < CLOSE + 0.3)
 
 /** Follows a runner, watches a thrown ball, or looks around. push is how hard the player turns, from -1 to 1. */
 export function moveCamera(view: View, camera: Camera, { phase, play, clock, push, seconds, calm }: { phase: Phase; play: LivePlay; clock: number; push: number; seconds: number; calm: boolean }) {
   const { turn } = view
   const { pass, carry } = play
-  if (carry && play.caught) return followRunner(view, camera, carry.runner, VIEW.receiver, seconds, calm)
-  // On a handoff it leaves the quarterback at the snap, so the gap is in view before the back has the ball.
-  if (play.run && (phase === "live" || phase === "result")) return followRunner(view, camera, carry?.runner ?? backOn(play, play.time)!, VIEW.runner, seconds, calm)
+  const shape = viewFor(view.width / view.height)
+  if (carry && play.caught) return becomeRunner(view, camera, carry.runner, VIEW.receiver, carry.end === "tackled", seconds, calm)
+  // On a handoff it leaves the quarterback at the snap, so you're the back before the ball gets there.
+  if (play.run && (phase === "live" || phase === "result")) {
+    const back = carry?.runner ?? backOn(play, play.time)!
+    // Looking straight ahead, so forward is always up the screen. Only a called gap that would be off the side turns the head, just enough to see it.
+    const angle = Math.atan2(calledAt(play.run, play.plan) - back.x, CLOSE - back.z)
+    const seen = Math.atan(view.width / 2 / view.focal) * 0.8
+    const look = Math.sign(angle) * Math.max(0, Math.abs(angle) - seen) * Math.min(1, Math.max(0, (-0.5 - back.z) / 2))
+    return becomeRunner(view, camera, back, VIEW.runner, carry?.end === "tackled", seconds, calm, look)
+  }
   camera.chase = null
   // On a run the camera goes with the runner, and closes in if it started further back.
   if (carry) {
     view.x = carry.runner.x
     camera.back += (Math.min(camera.back, CLOSE) - camera.back) * (1 - Math.exp(-seconds * 5))
     view.behind = camera.back - carry.runner.z
-    camera.facing = Math.max(-0.45, Math.min(0.45, carry.runner.vx * 0.05))
+    camera.facing = lookAlong(carry.runner.vx)
   } else {
-    camera.back = viewFor(view.width / view.height).back
+    // A sack brings the view in to where the quarterback goes down.
+    camera.back = isDown(play) ? camera.back + (CLOSE - camera.back) * (1 - Math.exp(-seconds * 10)) : shape.back
     view.x = 0
     view.behind = QB_DEPTH + camera.back
   }
@@ -136,7 +187,7 @@ export function moveCamera(view: View, camera: Camera, { phase, play, clock, pus
   }
   camera.facing = Math.max(-turn, Math.min(turn, camera.facing))
   view.yaw += (camera.facing - view.yaw) * (1 - Math.exp(-seconds * (pass ? 5 : 14)))
-  view.eye += ((pass ? VIEW.watch : (carry?.end === "tackled" ? 0.8 : VIEW.eye)) - view.eye) * (1 - Math.exp(-seconds * (pass ? 4 : 14)))
+  view.eye += ((pass ? VIEW.watch : (isDown(play) ? FALLEN : shape.eye)) - view.eye) * (1 - Math.exp(-seconds * (pass ? 4 : 14)))
   if (phase === "title" || phase === "over") view.yaw = Math.sin(clock * 0.25) * 0.25
 }
 
@@ -183,15 +234,10 @@ function coast({ x, z, vx, vz }: Body, result: Result | null) {
   return { x: x + vx * more, z: z + vz * more, speed }
 }
 
-/** Fades someone who would hide the receiver from the camera, or is right in front of it. Once the play is over everyone is solid. */
-const seeThrough = ({ ctx, view, play, scene, seconds }: Shot, name: string, { x, z }: Point, draw: () => void) => () => {
-  const runner = following(play) && !play.result && play.carry?.runner
-  const near = z + view.behind
-  const hides = runner && ((z < runner.z - 0.25 && Math.abs(x - runner.x) < 1.2) || near < 3.5)
-  // Only the closest chaser matters here. Teammates and everyone else in the way nearly disappear, so they don't pile up.
-  const chasers = play.carry?.defenders ?? []
-  const closest = runner && chasers.reduce((best, body) => (Math.hypot(body.x - runner.x, body.z - runner.z) < Math.hypot(best.x - runner.x, best.z - runner.z) ? body : best))
-  const goal = !hides ? 1 : closest && closest.x === x && closest.z === z ? 0.5 : 0.15
+/** Fades someone so close to a runner's eyes that they'd fill the screen. */
+const seeThrough = ({ ctx, view, play, scene, seconds }: Shot, name: string, { z }: Point, draw: () => void) => () => {
+  // Once the play is over, nobody that close is worth seeing.
+  const goal = !play.carry || z + view.behind >= (play.result ? 2.2 : 1.7) ? 1 : play.result ? 0 : 0.4
   const was = scene.solid[name] ?? 1
   const step = (0.85 / FADE) * seconds
   const solid = goal < was ? Math.max(goal, was - step) : Math.min(goal, was + step)
@@ -237,25 +283,21 @@ function bodyFigure(shot: Shot, sheet: Sheet, body: Body, i: number, { blocking,
   return { z: at.z, draw: seeThrough(shot, sheet === shot.us ? `us ${i}` : `them ${i}`, at, draw) }
 }
 
-/** Who made the tackle on a receiver: whoever is closest and on their feet. */
-function tacklerOf({ runner, end, defenders, rushers }: Carry): Body | null {
-  if (end !== "tackled") return null
-  const away = ({ x, z, dazed }: Body) => (dazed ? 99 : Math.hypot(x - runner.x, z - runner.z))
-  return [...defenders, ...rushers].reduce((best, body) => (away(body) < away(best) ? body : best))
-}
-
-/** He dives onto the runner, wherever the runner slides to, and lands across the legs, so the runner's helmet and the ball still show. */
+/** He dives at the runner, wherever the runner slides to. From in front he ends up on the grass just ahead, and from behind you never see him. */
 function tackleFigure({ ctx, view, them, play }: Shot, body: Body, runner: Body): Figure {
   const to = coast(runner, play.result)
   const share = Math.min(1, play.result!.age / CONTACT)
   const side = body.x < runner.x ? -1 : 1
-  const x = mix(body.x, to.x - 0.8, share)
-  const z = mix(body.z, to.z - 0.3, share)
-  return { z: Math.min(z, to.z - 0.3), draw: () => drawTackled(ctx, view, side < 0 ? them.right[1] : them.left[1], x, z, (1 - share) * 0.9) }
+  const ahead = body.z > runner.z - 0.3
+  const x = mix(body.x, to.x + side * 0.7, share)
+  const z = mix(body.z, to.z + (ahead ? 2.4 : -0.3), share)
+  if (!ahead && inside(view, play.carry)) return { z, draw: () => {} }
+  return { z, draw: () => drawTackled(ctx, view, side < 0 ? them.right[1] : them.left[1], x, z, (1 - share) * 0.9) }
 }
 
-/** The receiver with the ball, seen from behind. */
-function runnerFigure({ ctx, view, us, play, clock, calm }: Shot, carry: Carry): Figure {
+/** Whoever has the ball, seen from behind until the view has moved into their eyes. */
+function runnerFigure(shot: Shot, carry: Carry): Figure {
+  const { ctx, view, us, play, clock, calm } = shot
   const { runner, move, end, style } = carry
   const { result } = play
   const { x, z, speed } = coast(runner, result)
@@ -270,7 +312,8 @@ function runnerFigure({ ctx, view, us, play, clock, calm }: Shot, carry: Carry):
   const facing: Facing = party ? "down" : juke ? (move.side > 0 ? "right" : "left") : (["up", "right", "down", "left"] as const)[(turn * (move?.side ?? 1) + 4) % 4]
   return {
     z: z - 0.1,
-    draw: () => {
+    draw: () => near(shot, z, () => {
+      if (inside(view, carry)) return
       if (!result) drawRing(ctx, view, { x, z }, "#ffd21f", 0.8, true)
       if (down) drawTackled(ctx, view, us.right[1], x, z)
       else {
@@ -280,7 +323,7 @@ function runnerFigure({ ctx, view, us, play, clock, calm }: Shot, carry: Carry):
         tipped(ctx, view, { x, z }, lean, () => drawPlayer(ctx, view, image, x, z, jump + step.lift))
       }
       if (result?.outcome.kind !== "fumbled") drawBall(ctx, view, x + (down ? 0.6 : 0.5), party ? 3.1 + jump : down ? 0.4 : 1.15 + step.lift, z, 0)
-    },
+    }),
   }
 }
 
@@ -423,7 +466,11 @@ function backfieldFigures(shot: Shot): Figure[] {
     all.push({ z: at.z, draw: () => near(shot, at.z, () => {
       ctx.globalAlpha *= carry ? 1 - carry.elapsed / 0.15 : 1
       drawPlayer(ctx, view, us.up[0], at.x, at.z)
-      if (!carry) drawBall(ctx, view, at.x - run.side * 0.5, 1.2, at.z, 0)
+      if (carry) return
+      // A toss flies out to the back.
+      const flown = run.kind === "toss" && back ? Math.max(0, 1 - (handoffAt(run) - time) / HANDOFF.toss) : 0
+      const from = at.x - run.side * 0.5
+      drawBall(ctx, view, from + ((back?.x ?? 0) - from) * flown, 1.2 + Math.sin(flown * Math.PI) * 0.7, at.z + ((back?.z ?? 0) - at.z) * flown, flown ? clock : 0)
     }) })
   }
   return all
@@ -482,9 +529,9 @@ function drawNumbers({ ctx, view, phase, play, hold, top, receivers }: Shot): Bu
   return bubbles
 }
 
-/** A bar along the bottom, full at 1. middle is where it goes, as a share of the width. */
-function drawBar(ctx: Ctx, { width, height }: View, bar: number, color: string, share: number, middle = 0.5) {
-  const x = Math.round(width * middle - bar / 2)
+/** A bar along the bottom, full at 1. */
+function drawBar(ctx: Ctx, { width, height }: View, bar: number, color: string, share: number) {
+  const x = Math.round(width / 2 - bar / 2)
   ctx.fillStyle = "#0d1020"
   ctx.fillRect(x - 2, height - 9, bar + 4, 7)
   ctx.fillStyle = color
@@ -493,11 +540,9 @@ function drawBar(ctx: Ctx, { width, height }: View, bar: number, color: string, 
 
 function drawMeter(ctx: Ctx, view: View, play: LivePlay, flash: boolean) {
   if (play.carry) {
-    // After a catch the runner is in the middle, and on a wide screen reaches all the way down.
-    const aside = following(play) && view.width > view.height
     // On a run, how soon the next juke or spin is ready
     const ready = readyFor(play.carry)
-    drawBar(ctx, view, Math.round(Math.min(80, view.width * 0.34)), flash ? "#ff4d5e" : ready >= 1 ? "#7fe9ff" : "#3a6f86", flash ? 1 : ready, aside ? 0.28 : 0.5)
+    drawBar(ctx, view, Math.round(Math.min(80, view.width * 0.34)), flash ? "#ff4d5e" : ready >= 1 ? "#7fe9ff" : "#3a6f86", flash ? 1 : ready)
   } else if (!play.pass && !play.run) {
     // How long until the sack
     const left = 1 - play.time / pocketOf(play)
@@ -545,7 +590,7 @@ function drawChasers({ ctx, view, top }: Shot, { runner, defenders, rushers, blo
     const share = 1 - away / CHASER // how close they are
     const edge = at.x < 0 ? 9 : view.width - 10
     const out = at.scale * 0.35 // past the edge by enough that nothing much of them shows
-    if (!at.scale) drawArrow(ctx, view.width / 2 + Math.max(-0.2, Math.min(0.2, (x - runner.x) / 8)) * view.width, view.height - 18, "down", share)
+    if (!at.scale) drawArrow(ctx, view.width / 2 + Math.max(-0.2, Math.min(0.2, (x - runner.x) / 8)) * view.width, view.height - 36, "down", share) // above the hands and the buttons
     else if (at.x < -out || at.x > view.width + out) {
       // Level with them, or as near to it as leaves other players in view
       const level = Math.max(low, Math.min(high, at.y))
@@ -572,13 +617,22 @@ export function drawScene(ctx: Ctx, scene: Scene, art: Art, frame: Frame): Bubbl
   const shake = !calm && (result?.outcome.kind === "sack" || carry?.end === "tackled") && result && result.age < 0.35 ? Math.round(Math.sin(result.age * 80) * 4) : 0
   const still = view.yaw
   view.yaw += shake / view.focal
-  if (carry?.move?.kind === "spin" && !following(play) && !calm) {
+  const down = calm ? 0 : fallen(play)
+  const { eye, horizon } = view
+  const face = Boolean(carry && fromBehind(carry))
+  if (down) {
+    view.eye = mix(eye, FALL.eye, down)
+    view.horizon = Math.round(horizon + view.height * (face ? -FALL.down : FALL.up) * down)
+  }
+  if (carry?.move?.kind === "spin" && inside(view, carry) && !calm) {
     const share = 1 - carry.move.left / carry.style.spin.lasts
     view.yaw += carry.move.side * share * Math.PI * 2
   }
   drawField(ctx, view, crowd[Math.floor(clock * (party ? 8 : 2)) % 2], { ballOn: downs.ballOn, toGo: downs.toGo })
 
-  const figures = [...receiverFigures(shot), ...backfieldFigures(shot), ...defenderFigures(shot), ...linemanFigures(shot), ...ballFigures(shot), ...dustFigures(shot)]
+  // While a play is being picked the field is empty, so nothing gives the defense away.
+  const huddle = phase === "huddle"
+  const figures = huddle ? [] : [...receiverFigures(shot), ...backfieldFigures(shot), ...defenderFigures(shot), ...linemanFigures(shot), ...ballFigures(shot), ...dustFigures(shot)]
   figures.sort((a, b) => b.z - a.z).forEach((figure) => figure.draw())
   const bubbles = drawNumbers(shot)
 
@@ -586,11 +640,17 @@ export function drawScene(ctx: Ctx, scene: Scene, art: Art, frame: Frame): Bubbl
   const windUp = hold ? Math.min(1, (play.time - hold.since) / THROW.bulletHold) : 0
   const pull = pass ? Math.max(0, 1 - (time - pass.flight.thrownAt) / 0.18) : windUp
   const sway = phase === "live" ? Math.round(Math.sin(clock * (carry ? 20 : 10)) * (carry ? 4 : 1)) : 0
-  if (!play.caught && !(play.run && phase !== "ready")) drawHands(ctx, view, pull, 0, !pass && result?.outcome.kind !== "fumbled", sway)
+  const fall = isDown(play) ? Math.round(Math.min(1, result!.age / 0.2) * view.height * FALL.hands) : 0
+  if (!huddle && (following(play) ? inside(view, carry) : !(play.run && phase !== "ready"))) drawHands(ctx, view, carry ? 0 : pull, 0, (!pass || play.caught !== null) && result?.outcome.kind !== "fumbled", sway + fall)
   view.yaw = still
+  if (down) {
+    Object.assign(view, { eye, horizon })
+    const tackler = carry && tacklerOf(carry)
+    roll(ctx, view, (tackler && tackler.x > carry.runner.x ? -1 : 1) * FALL.tip * down)
+  }
 
   if (phase === "live") drawMeter(ctx, view, play, following(play) && clock - frame.refused < FLASH)
-  if (phase === "live" && carry && following(play)) drawChasers(shot, carry)
+  if (phase === "live" && carry) drawChasers(shot, carry)
   if (result?.touchdown) drawConfetti(ctx, view, result.age)
   return bubbles
 }

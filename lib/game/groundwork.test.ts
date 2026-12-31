@@ -61,74 +61,74 @@ describe("downs, score and clock", () => {
   })
   it("a drive with a streak, a big play and a touchdown", () => {
     expect(scoreboard([complete(4), complete(6), complete(15), sack, ran(20), complete(9), complete(40), ran(-3)], {}, 2.5)).toEqual([
-      "2nd & 6 at OWN 29 / 40 / 0 / 1 / 70.5 / ",
-      "1st & 10 at OWN 35 / 123 / 0 / 2 / 66 / ",
-      "1st & 10 at 50 / 393 / 0 / 3 / 61.5 / ",
-      "2nd & 16 at OWN 44 / 393 / 0 / 0 / 54 / ",
-      "1st & 10 at OPP 36 / 693 / 0 / 0 / 49.5 / ",
-      "2nd & 1 at OPP 27 / 783 / 0 / 1 / 45 / ",
-      "1st & 10 at OWN 25 / 2377 / 1 / 2 / 40.5 / ",
-      "2nd & 13 at OWN 22 / 2377 / 1 / 2 / 36 / ",
+      "2nd & 6 at OWN 29 / 20 / 0 / 1 / 70.5 / ",
+      "1st & 10 at OWN 35 / 61 / 0 / 2 / 66 / ",
+      "1st & 10 at 50 / 196 / 0 / 3 / 61.5 / ",
+      "2nd & 16 at OWN 44 / 171 / 0 / 0 / 54 / ",
+      "1st & 10 at OPP 36 / 321 / 0 / 0 / 49.5 / ",
+      "2nd & 1 at OPP 27 / 366 / 0 / 1 / 45 / ",
+      "1st & 10 at OWN 25 / 1663 / 1 / 2 / 40.5 / ",
+      "2nd & 13 at OWN 22 / 1663 / 1 / 2 / 36 / ",
     ])
   })
   it("streaks grow to six and stop, runs keep them, misses end them", () => {
     expect(scoreboard([...Array(7).fill(complete(5)), ran(5), complete(5), incomplete, complete(5)])).toEqual([
-      "2nd & 5 at OWN 30 / 50 / 0 / 1 / 73 / ",
-      "1st & 10 at OWN 35 / 119 / 0 / 2 / 71 / ",
-      "2nd & 5 at OWN 40 / 179 / 0 / 3 / 69 / ",
-      "1st & 10 at OWN 45 / 260 / 0 / 4 / 67 / ",
-      "2nd & 5 at 50 / 330 / 0 / 5 / 65 / ",
-      "1st & 10 at OPP 45 / 424 / 0 / 6 / 63 / ",
-      "2nd & 5 at OPP 40 / 499 / 0 / 6 / 61 / ",
-      "1st & 10 at OPP 35 / 562 / 0 / 6 / 59 / ",
-      "2nd & 5 at OPP 30 / 637 / 0 / 6 / 57 / ",
-      "3rd & 5 at OPP 30 / 637 / 0 / 0 / 55 / ",
-      "1st & 10 at OPP 25 / 700 / 0 / 1 / 53 / ",
+      "2nd & 5 at OWN 30 / 25 / 0 / 1 / 73 / ",
+      "1st & 10 at OWN 35 / 59 / 0 / 2 / 71 / ",
+      "2nd & 5 at OWN 40 / 89 / 0 / 3 / 69 / ",
+      "1st & 10 at OWN 45 / 130 / 0 / 4 / 67 / ",
+      "2nd & 5 at 50 / 165 / 0 / 5 / 65 / ",
+      "1st & 10 at OPP 45 / 212 / 0 / 6 / 63 / ",
+      "2nd & 5 at OPP 40 / 250 / 0 / 6 / 61 / ",
+      "1st & 10 at OPP 35 / 281 / 0 / 6 / 59 / ",
+      "2nd & 5 at OPP 30 / 319 / 0 / 6 / 57 / ",
+      "3rd & 5 at OPP 30 / 319 / 0 / 0 / 55 / ",
+      "1st & 10 at OPP 25 / 350 / 0 / 1 / 53 / ",
     ])
   })
   it("interceptions and fumbles cost 15 seconds and the field position", () => {
     expect(scoreboard([complete(12), picked, { kind: "fumbled", yards: 9 }, picked, picked, picked])).toEqual([
-      "1st & 10 at OWN 37 / 180 / 0 / 1 / 73 / ",
-      "1st & 10 at OWN 30 / 180 / 0 / 0 / 58 / ",
-      "1st & 10 at OWN 30 / 180 / 0 / 0 / 43 / ",
-      "1st & 10 at OWN 30 / 180 / 0 / 0 / 28 / ",
-      "1st & 10 at OWN 30 / 180 / 0 / 0 / 13 / ",
-      "1st & 10 at OWN 30 / 180 / 0 / 0 / 0 / over",
+      "1st & 10 at OWN 37 / 90 / 0 / 1 / 73 / ",
+      "1st & 10 at OWN 30 / -10 / 0 / 0 / 58 / ",
+      "1st & 10 at OWN 30 / -110 / 0 / 0 / 43 / ",
+      "1st & 10 at OWN 30 / -210 / 0 / 0 / 28 / ",
+      "1st & 10 at OWN 30 / -310 / 0 / 0 / 13 / ",
+      "1st & 10 at OWN 30 / -410 / 0 / 0 / 0 / over",
     ])
   })
   it("sacks and losses near the goal line stop at the 1", () => {
     expect(scoreboard([sack, sack, ran(-9), incomplete], { ballOn: 5 })).toEqual([
-      "2nd & 14 at OWN 1 / 0 / 0 / 0 / 70 / ",
-      "3rd & 14 at OWN 1 / 0 / 0 / 0 / 65 / ",
-      "4th & 14 at OWN 1 / 0 / 0 / 0 / 63 / ",
-      "1st & 10 at OWN 30 / 0 / 0 / 0 / 48 / ",
+      "2nd & 14 at OWN 1 / -25 / 0 / 0 / 70 / ",
+      "3rd & 14 at OWN 1 / -50 / 0 / 0 / 65 / ",
+      "4th & 14 at OWN 1 / -50 / 0 / 0 / 63 / ",
+      "1st & 10 at OWN 30 / -125 / 0 / 0 / 48 / ",
     ])
   })
   it("near the other goal line", () => {
     expect(scoreboard([ran(4), complete(2), sack, complete(30)], { ballOn: 91, toGo: 9 })).toEqual([
-      "2nd & goal at OPP 5 / 40 / 0 / 0 / 73 / ",
-      "3rd & goal at OPP 3 / 60 / 0 / 1 / 71 / ",
-      "4th & goal at OPP 9 / 60 / 0 / 0 / 66 / ",
-      "1st & 10 at OWN 25 / 1173 / 1 / 1 / 64 / ",
+      "2nd & goal at OPP 5 / 20 / 0 / 0 / 73 / ",
+      "3rd & goal at OPP 3 / 30 / 0 / 1 / 71 / ",
+      "4th & goal at OPP 9 / 5 / 0 / 0 / 66 / ",
+      "1st & 10 at OWN 25 / 1061 / 1 / 1 / 64 / ",
     ])
   })
   it("loses the ball and 15 seconds on a failed fourth down, and plays on", () => {
     expect(scoreboard([complete(3), incomplete, sack, complete(12), complete(80)])).toEqual([
-      "2nd & 7 at OWN 28 / 30 / 0 / 1 / 73 / ",
-      "3rd & 7 at OWN 28 / 30 / 0 / 0 / 71 / ",
-      "4th & 13 at OWN 22 / 30 / 0 / 0 / 66 / ",
-      "1st & 10 at OWN 30 / 210 / 0 / 0 / 51 / ",
-      "1st & 10 at OWN 25 / 3310 / 1 / 1 / 49 / ",
+      "2nd & 7 at OWN 28 / 15 / 0 / 1 / 73 / ",
+      "3rd & 7 at OWN 28 / 15 / 0 / 0 / 71 / ",
+      "4th & 13 at OWN 22 / -10 / 0 / 0 / 66 / ",
+      "1st & 10 at OWN 30 / -85 / 0 / 0 / 51 / ",
+      "1st & 10 at OWN 25 / 1965 / 1 / 1 / 49 / ",
     ])
   })
   it("runs out of time, with the last play counting", () => {
     expect(scoreboard([complete(8), ran(15), complete(5)], { secondsLeft: 5 }, 1.5)).toEqual([
-      "2nd & 2 at OWN 33 / 80 / 0 / 1 / 1.5 / ",
-      "1st & 10 at OWN 48 / 305 / 0 / 1 / 0 / over",
-      "1st & 10 at OWN 48 / 305 / 0 / 1 / 0 / over",
+      "2nd & 2 at OWN 33 / 40 / 0 / 1 / 1.5 / ",
+      "1st & 10 at OWN 48 / 153 / 0 / 1 / 0 / over",
+      "1st & 10 at OWN 48 / 153 / 0 / 1 / 0 / over",
     ])
-    expect(scoreboard([complete(75)], { secondsLeft: 1 })).toEqual(["1st & 10 at OWN 25 / 3250 / 1 / 1 / 0 / over"])
-    expect(scoreboard([incomplete], { secondsLeft: 1, down: 4 })).toEqual(["1st & 10 at OWN 30 / 0 / 0 / 0 / 0 / over"])
+    expect(scoreboard([complete(75)], { secondsLeft: 1 })).toEqual(["1st & 10 at OWN 25 / 2125 / 1 / 1 / 0 / over"])
+    expect(scoreboard([incomplete], { secondsLeft: 1, down: 4 })).toEqual(["1st & 10 at OWN 30 / -75 / 0 / 0 / 0 / over"])
     expect(tick({ ...newRun(), secondsLeft: 0.01 }, 1)).toMatchObject({ secondsLeft: 0, over: false })
   })
   it("300 random runs", () => {
@@ -144,32 +144,34 @@ describe("downs, score and clock", () => {
       }
       return seen
     })
-    expect(print(all)).toBe("2af12f0b")
+    expect(print(all)).toBe("29bc7342")
   })
 })
 
 /** Everything a plan decides, and where it puts the defenders. */
 const planPrint = (plan: Plan) => print([plan, [0, 0.7, 1.4, 2.1, 2.8].map((t) => defendersAt(plan.receivers, plan.defense, t))])
 
+const FIRST = PLAYS.slice(0, 20) // the plays there were when these numbers were taken
+
 describe("play calling", () => {
   it("the order of the plays", () => {
-    expect(Array.from({ length: 12 }, (_, i) => playAt(7, i))).toEqual([12, 16, 2, 17, 10, 3, 11, 4, 0, 14, 1, 13])
-    expect(print(Array.from({ length: 200 }, (_, seed) => Array.from({ length: 45 }, (_, i) => playAt(seed * 4999, i))))).toBe("5d7dbe51")
+    expect(Array.from({ length: 12 }, (_, i) => playAt(7, i))).toEqual([12, 16, 2, 17, 10, 3, 11, 21, 4, 0, 14, 1])
+    expect(print(Array.from({ length: 200 }, (_, seed) => Array.from({ length: 45 }, (_, i) => playAt(seed * 4999, i))))).toBe("6525c3f8")
   })
   it("one defense drawn up from a seed", () => {
-    expect(print(PLAYS.flatMap((_, play) => (["man", "blitz", "manHelp", "cover3", "cover2"] as const).map((call) => planPrint(setUp(play, call, play * 77 + 5, { spread: 0.68 })))))).toBe("f3775783")
+    expect(print(FIRST.flatMap((_, play) => (["man", "blitz", "manHelp", "cover3", "cover2"] as const).map((call) => planPrint(setUp(play, call, play * 77 + 5, { spread: 0.68 })))))).toBe("f3775783")
   })
-  const calls = (mode: Mode, watch: number[], spread: number, maxZ: number, plays = PLAYS.map((_, i) => i)) =>
+  const calls = (mode: Mode, watch: number[], spread: number, maxZ: number, plays = FIRST.map((_, i) => i)) =>
     plays.map((play) => callPlay(play, play * 7919 + 3, { mode, watch, spread, maxZ }))
   it("the defense picked for every play, in each mode", () => {
     const easy = calls("easy", [], 0.68, 84)
     const hard = calls("hard", [], 0.42, 84)
-    expect(easy.slice(0, 8).map((plan) => plan.defense.name)).toEqual(["Blitz", "Cover 3 zone", "Cover 4 zone", "Man", "Man", "Cover 6 zone", "Cover 3 zone", "Cover 6 zone"])
-    expect([easy, hard].map((plans) => print(plans.map(planPrint)))).toEqual(["0ba9cc37", "6039ea08"])
+    expect(easy.slice(0, 8).map((plan) => plan.defense.name)).toEqual(["Blitz", "Cover 3 zone", "Cover 4 zone", "Man", "Man", "Cover 2 zone", "Cover 3 zone", "Cover 6 zone"])
+    expect([easy, hard].map((plans) => print(plans.map(planPrint)))).toEqual(["08614396", "6039ea08"])
   }, 30_000)
   it("the defense picked near the goal line, and when they're watching someone", () => {
     const some = [0, 3, 6, 9, 12, 15, 18] // these are slower to pick
-    expect([calls("easy", [], 0.68, 14, some), calls("hard", [1], 0.68, 84, some), calls("hard", [2], 0.42, 30, some)].map((plans) => print(plans.map(planPrint)))).toEqual(["8726a285", "7ade33dc", "95249bff"])
+    expect([calls("easy", [], 0.68, 14, some), calls("hard", [1], 0.68, 84, some), calls("hard", [2], 0.42, 30, some)].map((plans) => print(plans.map(planPrint)))).toEqual(["db4a0a66", "7ade33dc", "95249bff"])
   }, 30_000)
 })
 
@@ -208,11 +210,11 @@ describe("passes", () => {
       '[{"kind":"incomplete","why":"out of bounds"},2]',
     ])
   })
-  // Each throw has its own rolls, as in the game. These numbers last changed when deep lobs started to lead the receiver.
+  // Each throw has its own rolls, as in the game. These numbers last changed when hard passing got a little harder.
   it("every play, receiver and kind of throw, with fixed rolls", () => {
     const counts: Record<string, number> = {}
     const all: unknown[] = []
-    PLAYS.forEach((_, play) => {
+    FIRST.forEach((_, play) => {
       const plan = setUp(play, (["man", "blitz", "manHelp", "cover3", "cover2"] as const)[play % 5], play, { spread: 0.68, maxZ: 60 })
       for (const receiver of [0, 1, 2]) for (const touch of ["bullet", "lob"] as const) for (const [time, hurry] of [[0.8, 0], [1.6, 0], [2.4, 0], [2.7, 0.9]]) {
         const { result, at } = settlePass(plan, throwTo(plan, receiver, time, touch, hurry), { random: rolls(all.length * 7919) })
@@ -221,12 +223,12 @@ describe("passes", () => {
         all.push([name, result.kind === "complete" ? result.receiver : result.kind === "intercepted" ? result.defender : -1, at])
       }
     })
-    expect(counts).toEqual({ intercepted: 87, "broken up": 257, complete: 122, underthrown: 14 })
-    expect(print(all)).toBe("3cf43f08")
+    expect(counts).toEqual({ intercepted: 92, "broken up": 269, complete: 106, underthrown: 13 })
+    expect(print(all)).toBe("8b7493f7")
   })
   it("a ball thrown past a defender is stolen, tipped or gets through, in that order", () => {
     // The first throw found with someone in the way
-    const throws = PLAYS.flatMap((_, play) => {
+    const throws = FIRST.flatMap((_, play) => {
       const plan = setUp(play, "cover3", play, { spread: 0.68 })
       return [0, 1, 2].map((receiver) => ({ plan, flight: throwTo(plan, receiver, 1.6, "bullet") }))
     })
@@ -278,12 +280,12 @@ describe("running with the ball", () => {
       carry([{ until: end, x: -1, z: 0.4 }], { play: 5, mode: "hard" }),
       carry([{ until: end, x: 0, z: 0 }], { play: 6 }),
     ]).toEqual([
-      "tackled at -0.650, -0.887 after 0.950 s, -1 yards, 5d047d15",
-      "tackled at 8.554, 3.593 after 2.133 s, 4 yards, f6ff9e1b",
+      "tackled at -0.650, -0.887 after 0.950 s, -1 yards, 48a0b915",
+      "tackled at 8.349, 3.184 after 2.067 s, 3 yards, 3eddda36",
       "tackled at -9.150, 4.785 after 2.333 s, 5 yards, 776f0888",
-      "out at 26.707, -0.994 after 4.567 s, -1 yards, 5314b166",
+      "out at 26.707, -0.994 after 4.567 s, -1 yards, 6e5f610c",
       "tackled at -21.881, 3.752 after 3.850 s, 4 yards, 848b53b6",
-      "tackled at 0.000, -5.000 after 2.983 s, -5 yards, 217cf3ac",
+      "tackled at 0.000, -5.000 after 2.983 s, -5 yards, 0551a9e2",
     ])
   })
   it("with jukes and spins", () => {
@@ -293,10 +295,10 @@ describe("running with the ball", () => {
       carry([{ until: 0.4, x: -1, z: 0 }, { until: 0.8, x: -0.4, z: 1 }, { until: 1.7, x: 0, z: 1, move: "spin" }, { until: end, x: 1, z: 1, move: "juke" }], { play: 2, mode: "hard" }),
       carry([{ until: 0.4, x: 1, z: 0 }, { until: 0.8, x: 0.3, z: 1 }, { until: 3.2, x: 0, z: 1, move: "juke" }, { until: end, x: 0, z: 1, move: "spin" }], { play: 9 }),
     ]).toEqual([
-      "tackled at 0.043, 4.221 after 2.300 s, 4 yards, b59dd9d3",
-      "tackled at 5.422, 3.330 after 2.033 s, 3 yards, d10be3a7",
+      "tackled at 0.043, 4.221 after 2.300 s, 4 yards, dca2037e",
+      "tackled at 5.422, 3.438 after 2.050 s, 3 yards, 103bbebb",
       "tackled at 0.659, 4.743 after 2.650 s, 5 yards, bd8807fe",
-      "tackled at -0.162, 4.461 after 2.000 s, 4 yards, ec4eadf2",
+      "tackled at -0.162, 4.461 after 2.000 s, 4 yards, 55a9dd1d",
     ])
   })
   it("when they expect it, against a blitz, with a rusher loose, and at the goal line", () => {
@@ -309,8 +311,8 @@ describe("running with the ball", () => {
     ]).toEqual([
       "tackled at 1.205, -0.982 after 0.750 s, -1 yards, 2bc082fc",
       "tackled at -3.058, -1.098 after 1.017 s, -1 yards, 5842065b",
-      "tackled at -1.372, -2.203 after 0.617 s, -2 yards, c8bc6aae",
-      "score at 6.876, 3.102 after 1.917 s, 3 yards, d1c8a494",
+      "tackled at -1.372, -2.203 after 0.617 s, -2 yards, 6d5b8353",
+      "score at 6.876, 3.102 after 1.917 s, 3 yards, d0108e45",
       "tackled at 4.363, -1.622 after 1.200 s, -2 yards, 7ff55563",
     ])
   })
@@ -328,6 +330,6 @@ describe("running with the ball", () => {
       ends[how] = (ends[how] ?? 0) + 1
       return result
     })
-    expect([ends, print(all)]).toEqual([{ tackled: 141, score: 7, out: 2 }, "0edcd72e"])
+    expect([ends, print(all)]).toEqual([{ tackled: 142, score: 6, out: 2 }, "8582c02e"])
   })
 })

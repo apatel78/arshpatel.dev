@@ -2,7 +2,7 @@ import { DRIVE, SCORE } from "./config"
 import { advance, type Downs, firstDown, lost, type PlayOutcome, yardsGained } from "./downs"
 
 // Quick Play: one drive after another against the clock, for arcade points.
-// Losing the ball costs time and field position, but only the clock ends the run.
+// Losing the ball costs points, time and field position, but only the clock ends the run.
 
 export interface Run extends Downs {
   score: number
@@ -40,9 +40,9 @@ export function applyPlay(run: Run, play: PlayOutcome): Run {
     return { secondsLeft, over: secondsLeft === 0 }
   }
   const next = { ...run, plays: run.plays + 1, ...clock(play.kind === "sack" ? DRIVE.sackSeconds : DRIVE.huddleSeconds) }
-  const turnover = () => ({ ...next, ...firstDown(DRIVE.turnoverLine), ...clock(DRIVE.turnoverSeconds), streak: 0 })
+  const turnover = (points: number) => ({ ...next, score: run.score - points, ...firstDown(DRIVE.turnoverLine), ...clock(DRIVE.turnoverSeconds), streak: 0 })
 
-  if (lost(play)) return turnover()
+  if (lost(play)) return turnover(SCORE.turnover)
 
   const gained = yardsGained(run.ballOn, play)
   if (play.kind === "complete") {
@@ -56,6 +56,7 @@ export function applyPlay(run: Run, play: PlayOutcome): Run {
     next.score += Math.round(Math.max(0, gained) * (play.by === "back" ? SCORE.perHandoffYard : SCORE.perYard) * timesFor(run, gained))
   } else {
     next.streak = 0
+    if (play.kind === "sack") next.score -= SCORE.sack
   }
 
   const moved = advance(run, gained)
@@ -64,7 +65,7 @@ export function applyPlay(run: Run, play: PlayOutcome): Run {
     next.score += SCORE.touchdown
     next.touchdowns += 1
     Object.assign(next, firstDown(DRIVE.startLine))
-  } else if (moved.next === "turnover") return turnover()
+  } else if (moved.next === "turnover") return turnover(SCORE.failedFourth)
   else Object.assign(next, moved.downs)
   return next
 }

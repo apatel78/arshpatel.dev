@@ -229,58 +229,60 @@ const GRASS = {
   first: ink("#ffd21f"),
 }
 
-let buffer: ImageData | null = null
-
-/** The grass and everything painted on it. */
-function drawGrass(ctx: Ctx, view: View, { ballOn, toGo }: FieldState) {
+/** Colors the grass and everything painted on it into data, one pixel at a time. */
+export function paintGrass(data: Uint8ClampedArray, view: View, { ballOn, toGo }: FieldState) {
   const { width, height, horizon, focal, behind, eye, yaw } = view
   const rows = height - horizon
-  if (!buffer || buffer.width !== width || buffer.height !== rows) buffer = ctx.createImageData(width, rows)
-  const { data } = buffer
   const goal = FIELD.length - ballOn
   const back = goal + FIELD.endZone
   const cos = Math.cos(yaw)
   const sin = Math.sin(yaw)
   let at = 0
+  // This runs for every pixel, so nothing in here makes a new object or function.
   for (let row = 0; row < rows; row++) {
     const depth = (eye * focal) / (row + 0.5)
     const tall = depth / (row + 0.5) // yards of field this row covers
     const wide = depth / focal // yards for each pixel across
     // A line thinner than a row is blended, so far lines fade out instead of flickering.
-    const strength = (yards: number, off: number) => {
-      const reach = Math.max(tall, yards) / 2
-      return off > reach ? 0 : Math.min(1, (yards * 1.6) / tall)
-    }
+    // For each kind of line: how far from its middle it reaches, and how strong it is there.
+    const tenReach = Math.max(tall, 0.34) / 2
+    const ten = Math.min(1, (0.34 * 1.6) / tall)
+    const fiveReach = Math.max(tall, 0.2) / 2
+    const fives = Math.min(1, (0.2 * 1.6) / tall) * 0.8
+    const dashReach = Math.max(tall, 0.14) / 2
+    const dash = Math.min(1, (0.14 * 1.6) / tall) * 0.8
+    const markReach = Math.max(tall, 0.45) / 2
+    const mark = Math.min(1, Math.min(1, (0.45 * 1.6) / tall) * 1.5)
+    const border = FIELD.halfWidth + Math.max(0.6, wide)
     for (let px = 0; px < width; px++, at += 4) {
       const side = (px + 0.5 - width / 2) * wide
       const x = view.x + side * cos + depth * sin
       const z = depth * cos - side * sin - behind
       const yard = ballOn + z
       const edge = Math.abs(x)
-      let color: readonly number[] = GRASS.outside
-      let paint: readonly number[] = GRASS.line
+      let color = GRASS.outside
+      let paint = GRASS.line
       let blend = 0
       if (edge <= FIELD.halfWidth && z <= back) {
         const stripe = Math.floor(yard / 5) & 1
         color = z > goal ? (stripe ? GRASS.zoneLight : GRASS.zoneDark) : stripe ? GRASS.light : GRASS.dark
         if (z <= goal + 0.3) {
           const five = Math.round(yard / 5) * 5
-          blend = strength(five % 10 === 0 ? 0.34 : 0.2, Math.abs(yard - five)) * (five % 10 === 0 ? 1 : 0.8)
+          const off = Math.abs(yard - five)
+          if (five % 10 === 0) blend = off > tenReach ? 0 : ten
+          else blend = off > fiveReach ? 0 : fives
           // Yard dashes near the middle and the sidelines
-          if (tall < 0.9 && (Math.abs(edge - 3.1) < 0.35 || (edge > 24.6 && edge < 25.6))) {
-            blend = Math.max(blend, strength(0.14, Math.abs(yard - Math.round(yard))) * 0.8)
+          if (tall < 0.9 && blend < dash && (Math.abs(edge - 3.1) < 0.35 || (edge > 24.6 && edge < 25.6)) && Math.abs(yard - Math.round(yard)) <= dashReach) blend = dash
+          if (Math.abs(z) <= markReach) {
+            blend = mark
+            paint = GRASS.start
           }
-          const mark = (line: number, tone: readonly number[]) => {
-            const drawn = Math.min(1, strength(0.45, Math.abs(z - line)) * 1.5)
-            if (drawn > 0) {
-              blend = drawn
-              paint = tone
-            }
+          if (toGo < goal && Math.abs(z - toGo) <= markReach) {
+            blend = mark
+            paint = GRASS.first
           }
-          mark(0, GRASS.start)
-          if (toGo < goal) mark(toGo, GRASS.first)
         }
-      } else if (edge < FIELD.halfWidth + Math.max(0.6, wide) && z <= back + 0.6) blend = 1
+      } else if (edge < border && z <= back + 0.6) blend = 1
       // Tufts of grass up close, and a floodlit middle that falls off toward the stands
       let light = 1.06 - Math.min(0.2, edge * 0.006)
       if (wide < 0.09) {
@@ -288,11 +290,39 @@ function drawGrass(ctx: Ctx, view: View, { ballOn, toGo }: FieldState) {
         const n = tuft - Math.floor(tuft)
         light += n > 0.88 ? 0.06 : n < 0.12 ? -0.06 : 0
       }
-      for (let i = 0; i < 3; i++) data[at + i] = (color[i] + (paint[i] - color[i]) * blend) * light
+      data[at] = (color[0] + (paint[0] - color[0]) * blend) * light
+      data[at + 1] = (color[1] + (paint[1] - color[1]) * blend) * light
+      data[at + 2] = (color[2] + (paint[2] - color[2]) * blend) * light
       data[at + 3] = 255
     }
   }
-  ctx.putImageData(buffer, 0, horizon)
+}
+
+let turf: { image: ImageData; canvas: HTMLCanvasElement; ctx: Ctx; seen: string } | null = null
+
+/** The grass, colored again only when the camera or the ball has moved since the last frame. */
+function drawGrass(ctx: Ctx, view: View, state: FieldState) {
+  const { width, height, horizon, focal, behind, eye, yaw, x } = view
+  const rows = height - horizon
+  if (!turf || turf.canvas.width !== width || turf.canvas.height !== rows) {
+    const canvas = document.createElement("canvas")
+    canvas.width = width
+    canvas.height = rows
+    turf = { image: ctx.createImageData(width, rows), canvas, ctx: canvas.getContext("2d")!, seen: "" }
+  }
+  // Less than a hundredth of a pixel doesn't count as moving: the camera settles into place more and more slowly.
+  const seen = [focal, state.ballOn, state.toGo, x.toFixed(4), behind.toFixed(4), eye.toFixed(4), yaw.toFixed(5)].join()
+  if (turf.seen !== seen) {
+    turf.seen = seen
+    paintGrass(turf.image.data, view, state)
+    turf.ctx.putImageData(turf.image, 0, 0)
+  }
+  ctx.drawImage(turf.canvas, 0, horizon)
+}
+
+/** Lets go of the picture of the grass, for when the game closes. */
+export function clearGrass() {
+  turf = null
 }
 
 function drawDigit(ctx: Ctx, digit: number, x: number, y: number, size: number) {

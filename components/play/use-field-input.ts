@@ -5,6 +5,7 @@ import { canAct, following, isBullet, type LivePlay } from "@/lib/game/live-play
 import { keysToward, lookKeys, steers } from "@/lib/game/steer"
 import type { Point } from "@/lib/game/throw"
 import type { Phase } from "./field-scene"
+import { isAllowed } from "./people"
 
 /** A finger, mouse button or key held on a receiver. */
 export interface Hold {
@@ -30,6 +31,9 @@ interface Actions {
   scramble: () => void
   change: () => void // run it instead, or go back to a pass
   dodge: (kind: Move) => void
+  pick: (i: number) => void // one of the plays, or -1 for the highlighted one
+  flip: () => void // turns the plays around
+  aim: (step: number) => void // moves the highlight
   look: (pixels: number) => void // a swipe sideways
   exit: () => void
 }
@@ -37,7 +41,7 @@ interface Actions {
 const keyOf = ({ key }: KeyboardEvent) => (key.length === 1 ? key.toLowerCase() : key)
 
 /** Fingers, the mouse and the keyboard, turned into snaps, throws, looks and runs. */
-export function useFieldInput({ now, snap, skip, throwBall, scramble, change, dodge, look, exit }: Actions) {
+export function useFieldInput({ now, snap, skip, throwBall, scramble, change, pick, flip, aim, dodge, look, exit }: Actions) {
   const hold = useRef<Hold | null>(null)
   const swipe = useRef<{ id: number; x: number; y: number; startX: number; startY: number } | null>(null)
   const skipping = useRef<number | null>(null) // the finger that went down on a result
@@ -141,9 +145,10 @@ export function useFieldInput({ now, snap, skip, throwBall, scramble, change, do
     return trail.current.map((past) => nearest(past.bubbles)).reduce((best, next) => (next.gap < best.gap ? next : best), direct).receiver
   }
 
-  // Keyboard: Space snaps, 1 to 3 throw, C scrambles, R changes to a run or back, arrows or WASD look around and run. On a run, Q jukes and E spins.
+  // Keyboard: 1 to 3 pick a play, F flips it, and throw after the snap. Space snaps, C scrambles, R goes back to pick another play, arrows or WASD look around and run. On a run, Q jukes and E spins.
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
+      if (!isAllowed(event)) return // made by a script, not a person
       if (event.key === "Escape") return exit()
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if ((event.target as HTMLElement).closest("button, a, input, textarea")) return
@@ -153,10 +158,18 @@ export function useFieldInput({ now, snap, skip, throwBall, scramble, change, do
       if (name === " " || name === "Enter") {
         event.preventDefault()
         if (event.repeat) return
-        if (phase === "ready") snap()
+        if (phase === "huddle") pick(-1)
+        else if (phase === "ready") snap()
         else skip()
       } else if (play?.carry && (name === "q" || name === "e")) {
         if (!event.repeat) dodge(name === "q" ? "juke" : "spin")
+      } else if (phase === "huddle" && name === "f") {
+        if (!event.repeat) flip()
+      } else if (phase === "huddle" && receiver >= 0) {
+        if (!event.repeat) pick(receiver)
+      } else if (phase === "huddle" && ["ArrowLeft", "ArrowRight", "a", "d"].includes(name)) {
+        event.preventDefault()
+        aim(name === "ArrowLeft" || name === "a" ? -1 : 1)
       } else if (receiver >= 0) {
         // Like a tap, only for a receiver you can see
         if (!numbers.current.some((bubble) => bubble.receiver === receiver)) return
@@ -197,6 +210,7 @@ export function useFieldInput({ now, snap, skip, throwBall, scramble, change, do
 
   const handlers = {
     onPointerDown: (event: PointerEvent) => {
+      if (!isAllowed(event.nativeEvent)) return // made by a script, not a person
       const { phase, play } = now()
       if (event.button === 0 && phase === "result") skipping.current = event.pointerId
       if (event.button !== 0 || (phase !== "ready" && phase !== "live")) return

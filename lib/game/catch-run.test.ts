@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type Carry, type CarryStart, makeMove, startCarry, stepCarry } from "./carry"
+import { type Carry, fromBehind, type CarryStart, makeMove, startCarry, stepCarry } from "./carry"
 import { CATCH_RUN, COVERAGE, FIELD, type Mode, SCORE, SCRAMBLE } from "./config"
 import { applyPlay, newRun } from "./drive"
 import { aimAt, dodge, type LivePlay, luckOf, newPlay, playersAt, pocketOf, stepPlay, throwBall } from "./live-play"
@@ -129,6 +129,13 @@ describe("how a catch ends", () => {
     expect(ran).toMatchObject({ streak: 3, ballOn: all.ballOn, down: all.down })
     expect(ran.score).toBe(Math.round((8 * (1 + 2 * SCORE.streakBonus) + 6) * SCORE.perYard * 1.5))
     expect(applyPlay(before, { kind: "complete", yards: -2, after: 0 })).toMatchObject({ score: 0, streak: 3 })
+  })
+})
+
+describe("who made the tackle", () => {
+  it("says when it came from behind", () => {
+    const from = (z: number, end: Carry["end"] = "tackled") => fromBehind({ ...start({ runner: { x: 0, z: 5 }, defenders: [{ x: 0.3, z }, { x: 9, z: 5 }] }), end })
+    expect([from(4.3), from(5.6), from(4.3, "out")]).toEqual([true, false, false])
   })
 })
 
@@ -262,6 +269,10 @@ describe("jukes and spins", () => {
   it("take longer to come back, and cost speed, when there's nobody near", () => {
     const good = makeMove(ready(1.5), "juke", -1)
     const wasted = makeMove(ready(8), "juke", -1)
+    const early = makeMove(ready(4), "juke", -1)
+    expect([good.early, early.early, wasted.early]).toEqual([false, true, false])
+    expect(early.recharge).toBeGreaterThan(good.recharge)
+    expect(early.recharge).toBeLessThan(wasted.recharge)
     expect(good).toMatchObject({ recharge: CATCH_RUN.juke.recharge, slowed: 0 })
     expect(wasted.recharge).toBeGreaterThan(good.recharge)
     const speed = (run: Carry) => go({ ...run, defenders: [], notice: [] }, ahead, { seconds: 0.5 }).runner.vz
@@ -378,7 +389,7 @@ describe.each([["a laptop", 0.68], ["an upright phone", 0.42]])("yards after the
   it("are fewer when pressing moves all the time, at any speed, and never the whole field", () => {
     for (const rate of [5, 9, 15, 30]) for (const way of ["away", "cuts"] as const) {
       const all = run(hard, way, rate)
-      expect(mean(all.map((one) => one.yards))).toBeLessThan(mean(timed) * 0.95)
+      expect(mean(all.map((one) => one.yards))).toBeLessThan(mean(timed) * 0.96)
       expect(all.filter((one) => one.touchdown && one.yards > 40).length / all.length).toBeLessThan(0.01)
     }
   }, 60_000)

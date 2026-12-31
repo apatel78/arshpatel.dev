@@ -1,5 +1,5 @@
 import { type Carry, type Mover, startCarry } from "./carry"
-import { BACK, COVERAGE, HANDOFF, MODES } from "./config"
+import { BACK, COVERAGE, HANDOFF, MODES, RUNS } from "./config"
 import { type Defense, defendersAt } from "./coverage"
 import { AGAINST, pocketAt } from "./pocket"
 import { dice } from "./rng"
@@ -9,7 +9,8 @@ import type { Point } from "./throw"
 // A handoff to the running back. The line opens one gap, and the defense has a say in which:
 // usually the one that was called, sometimes the one next to it. Nobody can go through the others.
 
-export type RunKind = "inside" | "outside" | "draw"
+export type RunKind = keyof typeof RUNS
+const KINDS = Object.keys(RUNS) as RunKind[]
 
 /** What the player sees before the snap. */
 export interface RunCall {
@@ -27,16 +28,20 @@ const mix = (from: number, to: number, share: number) => from + (to - from) * sh
 const clamp = (share: number) => Math.min(1, Math.max(0, share))
 const ease = (share: number) => share * share * (3 - 2 * share)
 
-/** The run dealt for a play. All three come up in every three plays, to either side. */
+/** The run dealt for a play. Every kind comes up once before any comes back, to either side. */
 export function runAt(seed: number, count: number): RunCall {
-  const roll = dice(seed * 23 + Math.floor(count / 3))
-  const order = (["inside", "outside", "draw"] as const).map((kind) => ({ kind, at: roll() })).sort((a, b) => a.at - b.at)
-  const { kind } = order[count % 3]
+  const roll = dice(seed * 23 + Math.floor(count / KINDS.length))
+  const order = KINDS.map((kind) => ({ kind, at: roll() })).sort((a, b) => a.at - b.at)
+  const { kind } = order[count % KINDS.length]
   const own = dice(seed * 29 + count)
   const side = own() < 0.5 ? -1 : 1
-  const out = kind === "outside" ? 3 : kind === "draw" ? 1 : own() < 0.5 ? 1 : 2 // gaps from the center
+  const { gaps } = RUNS[kind]
+  const out = gaps[Math.floor(own() * gaps.length)]
   return { kind, side, gap: side < 0 ? 3 - out : 2 + out }
 }
+
+/** The same run to the other side. */
+export const flipRun = ({ kind, side, gap }: RunCall): RunCall => ({ kind, side: side < 0 ? 1 : -1, gap: 5 - gap })
 
 /** How much a narrow screen squeezes the line. */
 const squeezeOf = ({ receivers }: Plan) => 0.4 + (receivers[0].spread ?? 1) * 0.6
@@ -49,19 +54,21 @@ export function planRun(call: RunCall, plan: Plan, seed: number, stacked: boolea
   const roll = dice(seed * 41 + 7)
   const linebacker = defendersAt(plan.receivers, plan.defense, 0)[3]
   const met = Math.abs(linebacker.x - gapAt(call.gap, squeezeOf(plan))) < 1.6
-  const works = roll() < (met ? HANDOFF.opens.met : HANDOFF.opens.clear)
+  const works = roll() < (met ? HANDOFF.opens.met : HANDOFF.opens.clear) + (RUNS[call.kind].opens ?? 0) - MODES[plan.defense.mode].runs.opens
   const next = [call.gap - 1, call.gap + 1].filter((gap) => gap >= 0 && gap <= 5)
   return { ...call, stacked, open: works ? call.gap : next[Math.floor(roll() * next.length)] }
 }
 
 /** Seconds from the snap until the back has the ball. */
-export const handoffAt = ({ kind }: RunCall) => (kind === "draw" ? HANDOFF.draw : HANDOFF.quick)
+export const handoffAt = ({ kind }: RunCall) => RUNS[kind].at
 
-/** Where the back is until then: beside the quarterback, then on the way past them. */
+/** Where the back is until then: beside the quarterback, then on the way past them. A toss starts on the side it goes to. */
 export function backAt(call: RunCall, time: number): Point {
-  const start = { x: -call.side * HANDOFF.beside, z: HANDOFF.depth }
-  const share = clamp((time - handoffAt(call) + HANDOFF.quick) / HANDOFF.quick)
-  return { x: start.x + call.side * HANDOFF.run * share ** 2, z: start.z }
+  const at = handoffAt(call)
+  const moving = Math.min(at, HANDOFF.quick)
+  const share = clamp((time - at + moving) / moving)
+  const fake = call.kind === "counter" ? HANDOFF.fake * Math.sin(Math.PI * clamp(time / at)) ** 2 : 0
+  return { x: call.side * ((call.kind === "toss" ? 1 : -1) * HANDOFF.beside + HANDOFF.run * share ** 2 - fake), z: HANDOFF.depth }
 }
 
 /** On a pass, the back stays in to block, and steps up to meet a blitzer. It doesn't buy more time: that's already counted. */
@@ -75,7 +82,7 @@ export function guardAt(call: RunCall, blitzer: Point | null, time: number): Poi
 /** The line on a run, time seconds after the snap. On a draw they pretend to protect a pass first. */
 export function runLineAt({ kind, open }: Handoff, plan: Plan, time: number): { blockers: Point[]; rushers: Point[]; gap: number } {
   const squeeze = squeezeOf(plan)
-  const late = kind === "draw" ? HANDOFF.draw - HANDOFF.quick : 0
+  const late = kind === "draw" ? RUNS.draw.at - HANDOFF.quick : 0
   const set = pocketAt(Math.min(0.25, Math.min(time, late) / 2.9), -1, Math.min(time, late))
   const share = ease(clamp((time - late) / HANDOFF.opening))
   const drive = Math.min(1, Math.max(0, time - late) / HANDOFF.driving)
@@ -123,8 +130,9 @@ export function startBackRun(run: Handoff, plan: Plan, time: number): Carry {
     return at(time).map(({ x, z }, i) => ({ x, z, vx: (x - before[i].x) / step, vz: (z - before[i].z) / step }))
   }
   const defense: Defense = plan.defense
-  const { react, speed } = MODES[defense.mode]
+  const { chasing: { react, speed }, runs } = MODES[defense.mode]
   const line = runLineAt(run, plan, time)
+  const { fooled = 0, wide = 0, around = 0 } = RUNS[run.kind]
   return startCarry(BACK, {
     runner: moving((at) => [backAt(run, at)])[0],
     defenders: moving((at) => readingAt(run, plan, at)),
@@ -133,10 +141,10 @@ export function startBackRun(run: Handoff, plan: Plan, time: number): Carry {
     notice: defense.jobs.map((job, i) => {
       if (job.kind === "rush") return 0.05
       const who = i < 3 ? REACTION.corner : i === 3 ? REACTION.linebacker : REACTION.safety
-      return Math.max(0.05, BACK.notice[who] + react * 1.5 + (run.kind === "draw" ? (run.stacked ? 0 : BACK.fooled) : run.kind === "outside" ? BACK.wide : 0) - (run.stacked ? BACK.ready : 0))
+      return Math.max(0.05, BACK.notice[who] + react * 1.5 + (run.stacked ? 0 : fooled > 0 ? fooled * runs.fooled : fooled) + wide - runs.sooner - (run.stacked ? BACK.ready : 0))
     }),
-    shed: line.rushers.map((_, i) => (BACK.shed + ((i * 7 + run.open) % 4) * 0.25 + (run.kind === "outside" ? BACK.around : 0)) * (run.stacked ? BACK.rushed : 1)),
-    speed: COVERAGE.speed + speed + BACK.chase,
+    shed: line.rushers.map((_, i) => (BACK.shed + ((i * 7 + run.open) % 4) * 0.25 + around) * (run.stacked ? BACK.rushed : 1) * runs.holds),
+    speed: COVERAGE.speed + speed + BACK.chase + runs.chase,
     recharge: BACK.secure,
   })
 }
@@ -148,9 +156,12 @@ export function guardEdges({ open }: Handoff, run: Carry): Carry {
   return { ...run, shed }
 }
 
-/** Which way the back goes until the player steers: at the gap that was called, then upfield. */
+/** Where the called gap is, across the field. */
+export const calledAt = (run: Handoff, plan: Plan) => gapAt(run.gap, squeezeOf(plan))
+
+/** Which way the back goes until the player steers: at the gap that was called, then at the one that opened, then upfield. */
 export function follow(run: Handoff, plan: Plan, { x, z }: Point): Point {
-  const to = { x: gapAt(run.gap, squeezeOf(plan)) - x, z: Math.max(0.4, -0.4 - z) }
+  const to = { x: gapAt(z < -3 ? run.gap : run.open, squeezeOf(plan)) - x, z: Math.max(0.4, -0.4 - z) }
   if (z > -0.6) return { x: 0, z: BACK.jog }
   const far = Math.hypot(to.x, to.z)
   return { x: (to.x / far) * BACK.jog, z: (to.z / far) * BACK.jog }

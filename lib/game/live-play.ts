@@ -229,3 +229,11 @@ export function stepPlay(last: LivePlay, steer: Point, seconds: number): LivePla
   }
   return time >= pocketOf(play) ? bringDown(play, { kind: "sack" }) : play
 }
+
+/** Where the whole defense lines up, as if the field were full width: the four on the line, then everyone behind them. */
+export function linedUp(play: LivePlay): Point[] {
+  const { plan, run } = play
+  const { spread = 1 } = plan.receivers[0]
+  const behind = run ? readingAt(run, plan, 0) : defendersAt(plan.receivers, plan.defense, 0)
+  return [...pocketAt(0, -1).rushers, ...behind.map(({ x, z }) => ({ x: x / spread, z }))]
+}

@@ -145,7 +145,8 @@ describe("a live play", () => {
     expect([later.time, later.result?.age]).toEqual([sacked.time, 1])
   })
   it("waits for the ball to come down before the result", () => {
-    const thrown = throwBall(until(lineUp(1), 1.2), 0, false)
+    // The first play where that throw is good
+    const thrown = Array.from({ length: 20 }, (_, seed) => throwBall(until(lineUp(seed), 1.2), 0, false)).find(({ pass }) => pass!.settled.result.kind === "complete")!
     const { flight, settled } = thrown.pass!
     expect(until(thrown, flight.thrownAt + settled.at - 0.05).result).toBeNull()
     const { kind } = settled.result

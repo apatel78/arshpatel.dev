@@ -1,6 +1,6 @@
-import { BACK, SCOUT, SCRAMBLE } from "./config"
+import { BACK, type Mode, SCOUT, SCRAMBLE } from "./config"
 import type { PlayOutcome } from "./downs"
-import { PLAYS, type RouteName } from "./routes"
+import { playOf, type RouteName, throwOf } from "./routes"
 
 // What the defense has learned about the quarterback: catches they've given up lately.
 
@@ -12,20 +12,20 @@ export interface Caught {
 
 /** Adds a catch, and forgets the oldest ones. */
 export function remember(tape: Caught[], play: number, receiver: number): Caught[] {
-  const route = PLAYS[play % PLAYS.length].routes[receiver]
-  return [...tape, { play: play % PLAYS.length, receiver, route }].slice(-SCOUT.tape)
+  const route = playOf(play).routes[receiver]
+  return [...tape, { play, receiver, route }].slice(-SCOUT.tape)
 }
 
 /** The receiver the defense will take away on this play, if any. Only the most expected one: with two gone, there was often nobody to find. */
 export function watched(tape: Caught[], play: number): number[] {
   const { sameThrow, sameReceiver, sameRoute } = SCOUT
-  const { routes } = PLAYS[play % PLAYS.length]
+  const { routes } = playOf(play)
   const seen = (recent: number, match: (caught: Caught) => boolean) => tape.slice(-recent).filter(match).length
   return [0, 1, 2]
     .map((receiver) => ({
       receiver,
       sure: Math.max(
-        seen(SCOUT.tape, (caught) => caught.play === play % PLAYS.length && caught.receiver === receiver) / sameThrow.catches,
+        seen(SCOUT.tape, (caught) => throwOf(caught.play, caught.receiver) === throwOf(play, receiver)) / sameThrow.catches,
         seen(sameReceiver.of, (caught) => caught.receiver === receiver) / sameReceiver.catches,
         seen(sameRoute.of, (caught) => caught.route === routes[receiver]) / sameRoute.catches,
       ),
@@ -47,4 +47,4 @@ export const expectsRun = (legs: boolean[]) => legs.filter(Boolean).length >= SC
 export const rememberHandoff = (ground: boolean[], play: PlayOutcome) => [...ground, play.kind === "run" && play.by === "back"].slice(-BACK.expected.of)
 
 /** Whether they've seen enough handoffs lately to crowd the line. */
-export const expectsHandoff = (ground: boolean[]) => ground.filter(Boolean).length >= BACK.expected.times
+export const expectsHandoff = (ground: boolean[], mode: Mode) => ground.filter(Boolean).length >= BACK.expected.times[mode]

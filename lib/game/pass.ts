@@ -1,4 +1,4 @@
-import { CATCH, FIELD, LANE, SHORT } from "./config"
+import { CATCH, FIELD, LANE, MODES, SHORT } from "./config"
 import { type Flight, playersOnPass, type Plan } from "./routes"
 import { ballAt, type Point } from "./throw"
 
@@ -49,10 +49,11 @@ export function resolvePass(
   target: Point,
   receivers: Point[],
   defenders: Point[],
-  { random, short = 0 }: { random: () => number; short?: number },
+  { random, short = 0, tight = 1 }: { random: () => number; short?: number; tight?: number },
 ): PassResult {
   if (Math.abs(target.x) > FIELD.halfWidth) return { kind: "incomplete", why: "out of bounds" }
-  const { reachable, stretch, receiver, defender, pressure } = readPass(target, receivers, defenders, short)
+  const { reachable, stretch, receiver, defender, pressure: near } = readPass(target, receivers, defenders, short)
+  const pressure = Math.min(1, near * tight)
   const mix = (usual: number, underthrown: number) => usual + (underthrown - usual) * short
 
   const chance = (1 - stretch) * (1 - (1 - mix(CATCH.contestedChance, SHORT.contestedChance)) * pressure)
@@ -63,12 +64,12 @@ export function resolvePass(
 }
 
 /** The first defender a low ball passes close to, all the way to the receiver's hands, and when. */
-export function inTheLane(plan: Plan, flight: Flight) {
+export function inTheLane(plan: Plan, flight: Flight, arms = 0) {
   for (let t = 0.1; t < flight.time; t += 0.02) {
     const ball = ballAt(flight, t)
     if (ball.y > LANE.height || ball.z < 1) continue
     const near = closest(ball, playersOnPass(plan, flight, t).defenders)
-    if (near.distance < LANE.reach) return { at: t, defender: near.index }
+    if (near.distance < LANE.reach + arms) return { at: t, defender: near.index }
   }
   return null
 }
@@ -86,12 +87,13 @@ export function settlePass(
   flight: Flight,
   { random }: { random: () => number },
 ): { result: PassResult; at: number } {
-  const lane = inTheLane(plan, flight)
+  const { arms, tight } = MODES[plan.defense.mode]
+  const lane = inTheLane(plan, flight, arms)
   if (lane) {
     const roll = random()
     if (roll < LANE.stealChance) return { result: { kind: "intercepted", defender: lane.defender }, at: lane.at }
     if (roll < LANE.stealChance + LANE.tipChance) return { result: { kind: "incomplete", why: "broken up" }, at: lane.at }
   }
   const { receivers, defenders } = playersOnPass(plan, flight, flight.time)
-  return { result: resolvePass(flight.target, receivers, defenders, { random, short: flight.short }), at: flight.time }
+  return { result: resolvePass(flight.target, receivers, defenders, { random, short: flight.short, tight }), at: flight.time }
 }

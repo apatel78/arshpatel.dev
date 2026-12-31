@@ -28,9 +28,9 @@ export function startCatchRun(receiver: number, { receivers, defenders, rushers,
     defenders,
     rushers,
     blockers: [...linemen, ...receivers.filter((_, i) => i !== receiver).map((body) => ({ ...body, free: true }))],
-    notice: defenders.map((_, i) => notice + MODES[mode].react + i * 0.03),
+    notice: defenders.map((_, i) => notice + MODES[mode].chasing.react + i * 0.03),
     shed: rushers.map((_, i) => shed + ((i * 7) % 4) * 0.2),
-    speed: COVERAGE.speed + MODES[mode].speed + chase,
+    speed: COVERAGE.speed + MODES[mode].chasing.speed + chase,
     recharge: secure,
   })
 }

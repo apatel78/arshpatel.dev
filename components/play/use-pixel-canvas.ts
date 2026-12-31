@@ -6,6 +6,8 @@ export interface Screen {
   scale: number // screen pixels for each game pixel
 }
 
+const FRAME = 9.5 // milliseconds, at least, between two frames, so a 120 Hz screen gets 60 a second and uses half the power
+
 export type Draw = (ctx: CanvasRenderingContext2D, screen: Screen, seconds: number) => void
 
 /**
@@ -50,10 +52,11 @@ export function usePixelCanvas(shortSide: number, draw: Draw) {
 
     let last = performance.now()
     let frame = requestAnimationFrame(function loop(now) {
+      frame = requestAnimationFrame(loop)
+      if (now - last < FRAME && now >= last) return
       // The first frame can be stamped slightly before the loop began, so never go backward.
       latest.current(ctx, screen.current, Math.min(Math.max(now - last, 0) / 1000, 0.05))
       last = now
-      frame = requestAnimationFrame(loop)
     })
     return () => {
       cancelAnimationFrame(frame)

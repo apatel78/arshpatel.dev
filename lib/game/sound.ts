@@ -148,6 +148,8 @@ const CHEER = 0.8
 const TAPES = { murmur: "/play/crowd.mp3", cheer: "/play/cheer.mp3", roar: "/play/roar.mp3" }
 const LOOP = { from: 0.5, to: 15.5 } // of the murmur, in seconds. The rest repeats, since an mp3 starts with a little silence
 
+const TAPE_RATE = 32000 // what they were saved at. Browsers would stretch them to more, which only takes more memory
+
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let noise: AudioBuffer | null = null
@@ -155,6 +157,9 @@ let on = true
 let crowd: GainNode | null = null
 let cheers: { cheer: AudioBuffer; roar: AudioBuffer } | null = null
 let level = 0
+let called = false // whether the crowd has been loaded, or is on its way
+let visit = 0 // goes up when the crowd is let go, so one that was still on its way is ignored
+let murmuring: AudioBufferSourceNode | null = null
 
 function build() {
   ctx = new AudioContext()
@@ -163,14 +168,23 @@ function build() {
   master.gain.value = on ? VOLUME : 0
   // Keeps a pile of sounds at once from crackling
   master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination)
-  void fillStands(ctx, master).catch(() => {}) // the game works without a crowd
+  if (level) callFans()
+}
+
+/** Loads the crowd the first time it's needed. The town never does. */
+function callFans() {
+  if (!ctx || called) return
+  called = true
+  void fillStands(ctx, master!).catch(() => {}) // the game works without a crowd
 }
 
 async function fillStands(room: AudioContext, out: AudioNode) {
+  const from = visit
+  const tapes = new OfflineAudioContext(1, 1, TAPE_RATE)
   const [murmur, cheer, roar] = await Promise.all(
-    [TAPES.murmur, TAPES.cheer, TAPES.roar].map(async (tape) => room.decodeAudioData(await (await fetch(tape)).arrayBuffer())),
+    [TAPES.murmur, TAPES.cheer, TAPES.roar].map(async (tape) => tapes.decodeAudioData(await (await fetch(tape)).arrayBuffer())),
   )
-  if (ctx !== room) return // the page was left in the meantime
+  if (ctx !== room || visit !== from) return // the page or the stadium was left in the meantime
   cheers = { cheer, roar }
   crowd = room.createGain()
   crowd.gain.value = 0
@@ -182,6 +196,7 @@ async function fillStands(room: AudioContext, out: AudioNode) {
   source.loopEnd = LOOP.to
   source.connect(crowd)
   source.start(0, LOOP.from)
+  murmuring = source
   followCrowd()
 }
 
@@ -211,8 +226,10 @@ export function startSound() {
     events.forEach((name) => window.removeEventListener(name, wake, true))
     document.removeEventListener("visibilitychange", hide)
     void ctx?.close().catch(() => {})
-    ctx = master = noise = crowd = cheers = null
+    ctx = master = noise = crowd = cheers = murmuring = null
+    visit++
     level = 0
+    called = false
   }
 }
 
@@ -224,7 +241,17 @@ export function play(name: SoundName) {
 export function setCrowd(to: number) {
   if (to === level) return
   level = to
+  if (level) callFans()
   followCrowd()
+}
+
+/** Leaving the stadium: the crowd fades out and its recordings are let go. */
+export function clearStands() {
+  setCrowd(0)
+  if (ctx) murmuring?.stop(ctx.currentTime + 2)
+  murmuring = crowd = cheers = null
+  called = false
+  visit++
 }
 
 function followCrowd() {
