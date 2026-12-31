@@ -9,6 +9,7 @@ import PlayPicker from "./play-picker"
 import { useFieldInput } from "./use-field-input"
 import { usePixelCanvas } from "./use-pixel-canvas"
 import { fromBehind, type Move } from "@/lib/game/carry"
+import { pixelStyle } from "@/lib/content"
 import { DRIVE, FIELD, type Mode } from "@/lib/game/config"
 import { downName, lost, yardLine, yardsGained } from "@/lib/game/downs"
 import { applyPlay, newRun, type Run, tick, timesFor } from "@/lib/game/drive"
@@ -708,6 +709,7 @@ export default function Football({ onExit }: { onExit: () => void }) {
                 <h1 className="text-xl leading-relaxed text-[#ffd21f] sm:text-2xl [@media(max-height:480px)]:!text-lg [@media(max-height:480px)]:!leading-none">FOURTH &amp; ARSH</h1>
                 <p className="text-xs leading-relaxed sm:text-sm [@media(max-height:480px)]:text-xs">Score as many points as you can in {DRIVE.runSeconds} seconds!</p>
                 <p className="text-[10px] text-[#7fe9da] sm:text-xs">People only. No bots, agents or AI.</p>
+                <p className="text-[10px] text-[#9fc3cc] [@media(max-height:660px)]:hidden">{pixelStyle.short}</p>
                 <ul className="space-y-2 text-left text-[10px] leading-relaxed sm:text-xs [@media(max-height:480px)]:space-y-0.5 [@media(max-height:480px)]:text-[10px]">
                   <li className="[@media(max-height:480px)]:hidden">Throw with an open receiver&apos;s number, or hold it for a fast bullet</li>
                   <li>Reach the yellow line within 4 tries, or lose the ball, points and time</li>

@@ -1,5 +1,6 @@
 import Image from "next/image"
 import Link from "next/link"
+import { pixelStyle } from "@/lib/content"
 
 /** The top of the home page: into the game, or down to the work. */
 export default function PlayBanner() {
@@ -24,6 +25,7 @@ export default function PlayBanner() {
         <div>
           <p className="font-pixel text-xs leading-relaxed">Walk around my world</p>
           <p className="mt-1.5 text-sm text-muted-foreground">Visit my projects, or play football in the stadium.</p>
+          <p className="mt-1.5 text-xs text-muted-foreground">{pixelStyle.long}</p>
         </div>
         <div className="flex shrink-0 flex-wrap justify-center gap-3">
           <Link href="/play" className="btn btn-primary !px-6">

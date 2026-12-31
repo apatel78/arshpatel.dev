@@ -300,3 +300,9 @@ export const olderProjects: Project[] = [
 export function getCaseStudy(slug: string) {
   return featuredProjects.find((project) => project.slug === slug)
 }
+
+/** Why the game looks the way it does. */
+export const pixelStyle = {
+  short: "Pixelated on purpose, inspired by Retro Bowl.",
+  long: "It's pixelated on purpose. I wanted the feel of Retro Bowl, so the players, the town and the stadium are drawn in code, pixel by pixel.",
+}
