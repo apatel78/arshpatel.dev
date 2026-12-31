@@ -1,3 +1,4 @@
+import { DRIVE } from "./config"
 import type { Point } from "./throw"
 
 // The pocket: five blockers and a four-man rush. The blockers give ground into a
@@ -7,6 +8,9 @@ import type { Point } from "./throw"
 const LINE = [-3.6, -1.8, 0, 1.8, 3.6] // left tackle to right tackle, yards from the ball
 const RUSH = [-4.7, -1, 1, 4.7] // end, tackle, tackle, end
 export const AGAINST = [0, 1, 3, 4] // the blocker each rusher meets
+
+/** Seconds before the rush gets home. */
+export const pocketSeconds = (blitz = false) => DRIVE.pocketSeconds * (blitz ? DRIVE.blitzPocket : 1)
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
 

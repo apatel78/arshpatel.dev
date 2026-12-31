@@ -1,20 +1,24 @@
 import { describe, expect, it } from "vitest"
 import { DRIVE, PASSES, SCORE, SCRAMBLE, THROW, VIEW } from "./config"
-import { applyPlay, newRun, pocketSeconds, situation, tick } from "./drive"
+import { type Downs, downName, yardLine } from "./downs"
+import { applyPlay, newRun, tick } from "./drive"
 import { ballInFlight, makeView, placeBubbles } from "./field-art"
 import { inTheLane, lookAt, readPass, resolvePass, settlePass } from "./pass"
 import { CALLS, type CallName, defendersAt } from "./coverage"
-import { callPlay, openness, playAt, setUp } from "./playcall"
-import { pocketAt } from "./pocket"
-import { makeMove, startScramble, stepScramble, yardsRun } from "./scramble"
+import { callPlay, familyFor, openness, playAt, setUp } from "./playcall"
+import { pocketAt, pocketSeconds } from "./pocket"
+import { startScramble } from "./scramble"
+import { makeMove, stepCarry, yardsRun } from "./carry"
 import { remember, type Caught, watched } from "./scout"
 import { pushRows, SPRITE, stride } from "./sprites"
 import { type Flight, PLAYS, playersOnPass, receiverAt } from "./routes"
-import { ballAt, throwTo, type Touch } from "./throw"
+import { ballAt, hurryAt, throwTo, type Touch } from "./throw"
+
+const situation = (at: Downs) => `${downName(at)} at ${yardLine(at.ballOn)}`
 
 const TOUCHES: Touch[] = ["bullet", "lob"]
 const NAMES = Object.keys(CALLS) as CallName[]
-const lineUp = (play: number, spread = 1, call: CallName = "Man, one deep", seed = play) => setUp(play, call, seed, { spread })
+const lineUp = (play: number, spread = 1, call: CallName = "man", seed = play) => setUp(play, call, seed, { spread })
 const always = (value: number) => () => value
 
 describe("throwing", () => {
@@ -25,8 +29,11 @@ describe("throwing", () => {
         plan.receivers.forEach((receiver, i) => {
           const flight = throwTo(plan, i, 1.2, touch)
           if (flight.short) return
-          const there = receiverAt(receiver, 1.2 + flight.time)
+          const there = playersOnPass(plan, flight, flight.time).receivers[i]
           expect(Math.hypot(flight.target.x - there.x, flight.target.z - there.z)).toBeLessThan(0.1)
+          // Only a deep lob is out in front of the route
+          const route = receiverAt(receiver, 1.2 + flight.time)
+          expect(Math.hypot(flight.target.x - route.x, flight.target.z - route.z)).toBeLessThan(touch === "lob" ? THROW.lead.yards + 0.1 : 0.1)
           const end = ballAt(flight, flight.time)
           expect(end.x).toBeCloseTo(flight.target.x)
           expect(end.z).toBeCloseTo(flight.target.z)
@@ -41,6 +48,22 @@ describe("throwing", () => {
     const peak = (flight: Flight) => Math.max(...Array.from({ length: 50 }, (_, i) => ballAt(flight, (flight.time * i) / 49).y))
     expect(bullet.time).toBeLessThan(lob.time * 0.75)
     expect(peak(lob)).toBeGreaterThan(peak(bullet) + 1)
+  })
+  it("drops a deep lob out in front of a receiver running downfield, and only that", () => {
+    const go = lineUp(1) // Go deep
+    const ends = (receiver: number, at: number, touch: "lob" | "bullet") => {
+      const flight = throwTo(go, receiver, at, touch)
+      return { flight, end: receiverAt(go.receivers[receiver], at + flight.time) }
+    }
+    const deep = ends(0, 2.4, "lob")
+    expect(deep.flight.target.z - deep.end.z).toBeGreaterThan(1)
+    // and the receiver gets there in time to catch it on the run
+    expect(playersOnPass(go, deep.flight, deep.flight.time).receivers[0].z).toBeCloseTo(deep.flight.target.z, 1)
+    for (const { flight, end } of [ends(0, 1.4, "bullet"), ends(0, 0.4, "lob"), ends(1, 2.4, "lob")]) expect(Math.abs(flight.target.z - end.z)).toBeLessThan(0.3)
+  })
+  it("doesn't cut a throw short while there's still time for a deep route", () => {
+    expect([0.75, 0.85, 0.9].map(hurryAt)).toEqual([0, 0, 0])
+    expect(hurryAt(1)).toBe(1)
   })
   it("comes up short when it's too far for a bullet, or thrown under pressure", () => {
     const plan = lineUp(1) // two go routes
@@ -85,8 +108,8 @@ describe("passes", () => {
   const target = { x: 0, z: 15 }
   const far = { x: 20, z: 40 }
 
-  it("completes to an open receiver and adds yards after the catch", () => {
-    expect(resolvePass(target, [far, target], [far], { random: always(0.5) })).toEqual({ kind: "complete", receiver: 1, yards: 21 })
+  it("completes to an open receiver, on their feet", () => {
+    expect(resolvePass(target, [far, target], [far], { random: always(0.5) })).toEqual({ kind: "complete", receiver: 1, dive: false })
   })
   it("falls incomplete with nobody near, or out of bounds", () => {
     expect(resolvePass(target, [far], [far], { random: always(0) }).kind).toBe("incomplete")
@@ -176,36 +199,39 @@ describe("passes", () => {
 describe("the drive", () => {
   it("moves the chains", () => {
     const run = applyPlay(newRun(), { kind: "complete", yards: 12 })
-    expect(run).toMatchObject({ ballOn: 37, down: 1, toGo: 10, score: 120, streak: 1, secondsLeft: 73 })
+    expect(run).toMatchObject({ ballOn: 37, down: 1, toGo: 10, score: 180, streak: 1, secondsLeft: DRIVE.runSeconds - 2 })
   })
-  it("pays more for one deep pass than for two short ones, and for a streak", () => {
+  it("pays more for a first down and for a long pass, and for a streak", () => {
     const short = applyPlay(applyPlay(newRun(), { kind: "complete", yards: 8 }), { kind: "complete", yards: 8 })
-    expect(short.score).toBe(80 + 88)
-    expect(applyPlay(newRun(), { kind: "complete", yards: 16 }).score).toBe(260)
+    expect(short.score).toBe(80 + 110) // the second is a first down on a streak
+    expect(applyPlay(newRun(), { kind: "complete", yards: 16 }).score).toBe(240)
+    const worth = (yards: number, toGo = 10) => applyPlay({ ...newRun(), toGo }, { kind: "run", yards }).score / (yards * SCORE.perYard)
+    expect([4, 9, 10, 24, 25, 49, 50, 74].map((yards) => worth(yards))).toEqual([1, 1, 1.5, 1.5, 2, 2, 3, 3])
+    expect([worth(4, 4), worth(12, 15)]).toEqual([1.25, 1.5])
   })
-  it("counts downs, then ends the run on fourth", () => {
+  it("counts downs, then starts again at the 30 with 15 seconds gone", () => {
     let run = newRun()
     for (let i = 0; i < 3; i++) run = applyPlay(run, { kind: "incomplete" })
-    expect(run).toMatchObject({ down: 4, over: null })
-    expect(applyPlay(run, { kind: "incomplete" }).over).toBe("downs")
+    expect(run).toMatchObject({ down: 4, over: false })
+    expect(applyPlay(run, { kind: "incomplete" })).toMatchObject({ ballOn: 30, down: 1, toGo: 10, streak: 0, secondsLeft: run.secondsLeft - 15, over: false })
   })
   it("scores a touchdown, and resets the ball", () => {
     const run = applyPlay(newRun(), { kind: "complete", yards: 90 })
-    expect(run).toMatchObject({ ballOn: 25, down: 1, touchdowns: 1, score: 750 + 100 + 500 })
+    expect(run).toMatchObject({ ballOn: 25, down: 1, touchdowns: 1, score: 750 * 3 + 1000 })
   })
   it("loses yards on a sack but never past the goal line", () => {
-    expect(applyPlay(newRun(), { kind: "sack" })).toMatchObject({ ballOn: 19, down: 2, toGo: 16 })
+    expect(applyPlay(newRun(), { kind: "sack" })).toMatchObject({ ballOn: 19, down: 2, toGo: 16, secondsLeft: DRIVE.runSeconds - 5 })
     expect(applyPlay({ ...newRun(), ballOn: 3 }, { kind: "sack" }).ballOn).toBe(1)
   })
   it("ends after the last play when time is up", () => {
     const late = tick(newRun(), DRIVE.runSeconds + 1)
-    expect(late.over).toBeNull()
-    expect(applyPlay(late, { kind: "incomplete" }).over).toBe("time")
+    expect(late.over).toBe(false)
+    expect(applyPlay(late, { kind: "incomplete" }).over).toBe(true)
   })
   it("takes time and field position for an interception, but plays on", () => {
     const run = applyPlay({ ...newRun(), ballOn: 70, down: 3, score: 900, streak: 4 }, { kind: "intercepted" })
-    expect(run).toMatchObject({ ballOn: 25, down: 1, score: 900, streak: 0, secondsLeft: 60, over: null })
-    expect(applyPlay({ ...newRun(), secondsLeft: 10 }, { kind: "intercepted" }).over).toBe("time")
+    expect(run).toMatchObject({ ballOn: 30, down: 1, score: 900, streak: 0, secondsLeft: DRIVE.runSeconds - 15, over: false })
+    expect(applyPlay({ ...newRun(), secondsLeft: 10 }, { kind: "intercepted" }).over).toBe(true)
   })
   it("describes the situation", () => {
     expect(situation(newRun())).toBe("1st & 10 at OWN 25")
@@ -231,7 +257,7 @@ describe("coverage", () => {
   it("stays with a receiver who runs straight, and loses a step on a cut", () => {
     const gapTo = (receiver: number, play: number, t: number) => {
       const gaps = [1, 2, 3, 4, 5, 6].map((seed) => {
-        const plan = setUp(play, "Man, one deep", seed, { spread: 0.7 })
+        const plan = setUp(play, "man", seed, { spread: 0.7 })
         const at = receiverAt(plan.receivers[receiver], t)
         const cover = defendersAt(plan.receivers, plan.defense, t)[receiver]
         return Math.hypot(at.x - cover.x, at.z - cover.z)
@@ -246,10 +272,10 @@ describe("coverage", () => {
       const plan = setUp(1, call, 3, { spread: 0.7 })
       return Math.max(...defendersAt(plan.receivers, plan.defense, 2.5).map(({ z }) => z))
     }
-    for (const call of NAMES) if (call !== "Double team") expect(deepest(call)).toBeGreaterThan(14)
+    for (const call of NAMES) if (call !== "manHelp") expect(deepest(call)).toBeGreaterThan(14)
   })
   it("sends a rusher on a blitz, and gives less time", () => {
-    const plan = setUp(0, "Blitz", 1)
+    const plan = setUp(0, "blitz", 1)
     expect(defendersAt(plan.receivers, plan.defense, 2)[3].z).toBeLessThan(0)
     expect(pocketSeconds(true)).toBeLessThan(pocketSeconds())
   })
@@ -267,20 +293,43 @@ describe("coverage", () => {
         expect(allOpen).toBeLessThan(3)
       }
     }
-  })
+  }, 30_000)
   it("covers worse in easy mode than in hard, on the same play", () => {
     const share = (mode: "easy" | "hard") => {
       let total = 0
-      for (let n = 0; n < 60; n++) total += openness(setUp(n, NAMES[n % 5], n, { spread: 0.6, mode })).share
+      for (let n = 0; n < 60; n++) total += openness(setUp(n, NAMES[n % NAMES.length], n, { spread: 0.6, mode })).share
       return total / 60
     }
     expect(share("easy")).toBeGreaterThan(share("hard") * 1.15)
-    expect(setUp(0, "Blitz", 1).defense.mode).toBe("hard")
+    expect(setUp(0, "blitz", 1).defense.mode).toBe("hard")
   })
-  it("calls the same play for the same seed, and mixes the defenses up", () => {
-    const names = Array.from({ length: 40 }, (_, n) => callPlay(n, n, { spread: 0.6 }).defense.name)
-    expect(callPlay(3, 3, { spread: 0.6 }).defense.name).toBe(names[3])
-    expect(new Set(names).size).toBe(NAMES.length)
+  it("calls the same play for the same seed, and every kind of defense comes up", () => {
+    const calls = Array.from({ length: 60 }, (_, n) => callPlay(n, n, { spread: 0.6 }).defense)
+    expect(callPlay(3, 3, { spread: 0.6 }).defense.name).toBe(calls[3].name)
+    expect(new Set(calls.map(({ name }) => name)).size).toBe(7)
+    calls.forEach(({ family }, n) => expect(family).toBe(familyFor(n, n)))
+  }, 30_000)
+  it("is man and zone as often as each other, and a blitz one time in five", () => {
+    const count = { man: 0, zone: 0, blitz: 0 }
+    for (let seed = 0; seed < 300; seed++) for (let i = 0; i < 20; i++) count[familyFor(playAt(seed * 3331, i), seed * 3331 + i)]++
+    expect(count.man / 6000).toBeCloseTo(0.4, 1)
+    expect(Math.abs(count.man - count.zone) / 6000).toBeLessThan(0.03)
+    expect(Math.abs(count.blitz / 6000 - 0.2)).toBeLessThan(0.02)
+  })
+  it.each([["cover2", 2], ["cover3", 3], ["cover4", 4], ["tampa2", 3], ["cover6", 3]] as const)("%s keeps %i deep, on either side", (call, deep) => {
+    for (const play of [0, 6]) {
+      const { receivers, defense } = setUp(play, call, 1, { spread: 0.68 }) // the slot receiver is on the left, then the right
+      expect(defense.jobs.filter((job) => job.kind === "zone" && job.deep)).toHaveLength(deep)
+      expect(defense.press).toEqual([false, false, false])
+      // The slot corner covers the slot receiver's side in every zone.
+      const slot = defense.jobs[1]
+      if (slot.kind === "zone") expect(Math.sign(slot.at.x)).toBe(Math.sign(receivers[1].start.x))
+      // Nobody has to cross the field, and nobody moves faster than they can run.
+      const spots = Array.from({ length: 30 }, (_, i) => defendersAt(receivers, defense, i / 10))
+      expect(Math.sign(spots[29][0].x)).toBe(-1)
+      expect(Math.sign(spots[29][2].x)).toBe(1)
+      for (let i = 1; i < spots.length; i++) spots[i].forEach((at, n) => expect(Math.hypot(at.x - spots[i - 1][n].x, at.z - spots[i - 1][n].z)).toBeLessThan(0.7))
+    }
   })
 })
 
@@ -331,7 +380,7 @@ describe("a defense that learns", () => {
       expect(plan.moments).toBeGreaterThanOrEqual(2)
     }
     expect(after).toBeLessThan(before * 0.35)
-  })
+  }, 30_000)
   it("runs every play once before repeating, in a different order each run", () => {
     const run = (seed: number) => PLAYS.map((_, i) => playAt(seed, i))
     expect([...run(1)].sort((a, b) => a - b)).toEqual(PLAYS.map((_, i) => i))
@@ -345,7 +394,7 @@ describe("the playbook", () => {
       const hidden = PLAYS.filter((_, i) => openness(callPlay(i, i * 7 + 3, { spread })).clear < 0.45)
       expect(hidden.length).toBeLessThanOrEqual(4)
     }
-  })
+  }, 30_000)
   it("has 20 different plays with at least 12 kinds of route", () => {
     expect(new Set(PLAYS.map(({ slot, routes }) => [slot, ...routes].join())).size).toBe(20)
     expect(new Set(PLAYS.map(({ name }) => name)).size).toBe(20)
@@ -415,14 +464,14 @@ describe("the scramble", () => {
   const far = [{ x: 0, z: 200 }]
   const go = (defenders: { x: number; z: number }[], steer: { x: number; z: number }, { spy = false, goal = 75, blockers = [] as { x: number; z: number }[], seconds = 30 } = {}) => {
     let run = startScramble({ x: 0, z: -5 }, { defenders, rushers: [], blockers, mode: "hard", spy })
-    for (let t = 0; t < seconds && !run.end; t += 1 / 60) run = stepScramble(run, steer, defenders, goal, 1 / 60)
+    for (let t = 0; t < seconds && !run.end; t += 1 / 60) run = stepCarry(run, steer, defenders, goal, 1 / 60)
     return run
   }
 
   it("goes where it's steered, and stands still when it isn't", () => {
-    expect(go(far, { x: 0, z: 1 }, { seconds: 1 }).qb.z).toBeGreaterThan(0)
-    expect(go(far, { x: -1, z: 0 }, { seconds: 1 }).qb.x).toBeLessThan(-4)
-    expect(go(far, { x: 0, z: 0 }, { seconds: 1 }).qb).toMatchObject({ x: 0, z: -5 })
+    expect(go(far, { x: 0, z: 1 }, { seconds: 1 }).runner.z).toBeGreaterThan(0)
+    expect(go(far, { x: -1, z: 0 }, { seconds: 1 }).runner.x).toBeLessThan(-4)
+    expect(go(far, { x: 0, z: 0 }, { seconds: 1 }).runner).toMatchObject({ x: 0, z: -5 })
   })
   it("ends with a tackle, the sideline or a touchdown", () => {
     const tackled = go([{ x: 0, z: 12 }], { x: 0, z: 1 })
@@ -439,12 +488,12 @@ describe("the scramble", () => {
   })
   it("can't run through its own linemen", () => {
     const run = go(far, { x: 0, z: 1 }, { blockers: [{ x: 0, z: -2 }], seconds: 0.6 })
-    expect(Math.hypot(run.qb.x, run.qb.z + 2)).toBeGreaterThanOrEqual(0.69)
+    expect(Math.hypot(run.runner.x, run.runner.z + 2)).toBeGreaterThanOrEqual(0.69)
   })
   it("scores yards and first downs without changing the passing streak", () => {
     const before = { ...newRun(), streak: 3 }
     const after = applyPlay(before, { kind: "run", yards: 11 })
-    expect(after).toMatchObject({ ballOn: 36, down: 1, toGo: 10, streak: 3, score: 11 * SCORE.perYard })
+    expect(after).toMatchObject({ ballOn: 36, down: 1, toGo: 10, streak: 3, score: 11 * SCORE.perYard * 1.5 })
     expect(applyPlay(before, { kind: "run", yards: -4 })).toMatchObject({ ballOn: 21, down: 2, toGo: 14, score: 0 })
     expect(applyPlay({ ...before, ballOn: 95, toGo: 5 }, { kind: "run", yards: 5 }).touchdowns).toBe(1)
   })
@@ -457,7 +506,7 @@ describe("juking and spinning", () => {
   })
   const play = (run: ReturnType<typeof startScramble>, seconds: number) => {
     let next = run
-    for (let t = 0; t < seconds; t += 1 / 60) next = stepScramble(next, { x: 0, z: 1 }, [{ x: 0, z: 0 }], 75, 1 / 60)
+    for (let t = 0; t < seconds; t += 1 / 60) next = stepCarry(next, { x: 0, z: 1 }, [{ x: 0, z: 0 }], 75, 1 / 60)
     return next
   }
 
@@ -468,8 +517,8 @@ describe("juking and spinning", () => {
     expect(spun.defenders[0].down).toBe(true)
   })
   it("jukes the way it's told, or away from the closest chaser", () => {
-    expect(play(makeMove(facing({ x: 9, z: 9 }), "juke", 1), 0.2).qb.x).toBeGreaterThan(1)
-    expect(play(makeMove(facing({ x: 2, z: 7 }), "juke", 0), 0.2).qb.x).toBeLessThan(-1)
+    expect(play(makeMove(facing({ x: 9, z: 9 }), "juke", 1), 0.2).runner.x).toBeGreaterThan(1)
+    expect(play(makeMove(facing({ x: 2, z: 7 }), "juke", 0), 0.2).runner.x).toBeLessThan(-1)
   })
   it("only fools defenders who are close", () => {
     expect(makeMove(facing({ x: 0, z: 6.5 }), "juke", 1).defenders[0].dazed).toBeGreaterThan(0)

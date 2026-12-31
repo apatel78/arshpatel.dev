@@ -1,5 +1,4 @@
 import { FIELD } from "./config"
-import type { Look } from "./pass"
 import { ballAt, type Point } from "./throw"
 import type { Flight } from "./routes"
 import { QB_DEPTH, viewFor } from "./view"
@@ -414,21 +413,50 @@ function ballSprite(ctx: Ctx, x: number, y: number, rawSize: number, spin: numbe
   }
 }
 
-const LOOKS = { open: "#5dff7f", risky: "#ffd21f", nobody: "#f4f4f4", danger: "#ff5a68" }
 
-/** Where the ball will land, at its true size. */
-export function drawRing(ctx: Ctx, view: View, target: Point) {
+/** Where the ball will land, at its true size. Also marks the receiver you're running with. */
+export function drawRing(ctx: Ctx, view: View, target: Point, tint = "#ffffff", size = 1.1, solid = false) {
   const at = project(view, target.x, 0, target.z)
   if (!at.scale) return
-  const wide = Math.max(4, at.scale * 1.1)
-  const tall = Math.max(2, ((view.eye * at.scale) / at.depth) * 1.1)
-  for (const [color, grow] of [["#0d1020", 1], ["#ffffff", 0]] as const) {
+  const wide = Math.max(4, at.scale * size)
+  const tall = Math.max(2, ((view.eye * at.scale) / at.depth) * size)
+  const line = solid ? 2 : 1
+  const dots = solid ? 160 : 28
+  for (const [color, grow] of [["#0d1020", 1], [tint, 0]] as const) {
     ctx.fillStyle = color
-    for (let i = 0; i < 28; i++) {
-      const angle = (i / 28) * Math.PI * 2
-      ctx.fillRect(Math.round(at.x + Math.cos(angle) * wide) - grow, Math.round(at.y + Math.sin(angle) * tall) - grow, 1 + grow * 2, 1 + grow * 2)
+    for (let i = 0; i < dots; i++) {
+      const angle = (i / dots) * Math.PI * 2
+      ctx.fillRect(Math.round(at.x + Math.cos(angle) * wide) - grow, Math.round(at.y + Math.sin(angle) * tall) - grow, line + grow * 2, line + grow * 2)
     }
   }
+}
+
+/** Dust kicked up by a hard cut. share is how far along it is, from 0 to 1. */
+export function drawDust(ctx: Ctx, view: View, { x, z }: Point, side: number, share: number) {
+  const at = project(view, x, 0, z)
+  if (!at.scale) return
+  for (let i = 0; i < 7; i++) {
+    // Away from the cut, each puff a little further and higher
+    const away = -side * at.scale * (0.15 + share * (0.3 + i * 0.16))
+    const up = at.scale * share * (0.15 + ((i * 3) % 4) * 0.13)
+    const size = Math.max(1, Math.round(at.scale * 0.24 * (1 - share * 0.7)))
+    ctx.fillStyle = i % 2 ? "#e8dcb8" : "#c9b98a"
+    ctx.fillRect(Math.round(at.x + away - size / 2), Math.round(at.y - up - size / 2), size, size)
+  }
+}
+
+/** A red arrow at the edge of the screen, pointing at someone past it. share is 0 to 1, for how close they are. */
+export function drawArrow(ctx: Ctx, x: number, y: number, way: "left" | "right" | "down", share: number) {
+  const size = 5 + Math.round(share * 5)
+  const row = (at: number, half: number) => {
+    const along = way === "left" || way === "down" ? -at : at
+    if (way === "down") ctx.fillRect(Math.round(x) - half, Math.round(y) - along - size, half * 2 + 1, 1)
+    else ctx.fillRect(Math.round(x) + along, Math.round(y) - half, 1, half * 2 + 1)
+  }
+  ctx.fillStyle = "#0d1020"
+  for (let i = -2; i <= size + 2; i++) row(i, Math.min(size, size - i) + 2)
+  ctx.fillStyle = share > 0.6 ? "#ff4d5e" : "#ff9aa3"
+  for (let i = 0; i <= size; i++) row(i, size - i)
 }
 
 export interface Bubble {
@@ -462,15 +490,14 @@ export function placeBubbles(view: View, receivers: Point[], top: number): Bubbl
   return bubbles
 }
 
-/** A receiver's number to tap. look colors it; charge is 0 to 1 while a throw is held. A bullet gets a blue frame. */
+/** A receiver's number to tap. charge is 0 to 1 while a throw is held. A bullet gets a blue frame. */
 export function drawBubble(
   ctx: Ctx,
   view: View,
   { x, y, receiver }: Bubble,
   at: Point,
-  { look, tint, charge, bullet, faded }: { look: Look | null; tint?: string; charge: number; bullet: boolean; faded: boolean },
+  { tint = "#f4f4f4", charge, bullet, faded }: { tint?: string; charge: number; bullet: boolean; faded: boolean },
 ) {
-  const color = look ? LOOKS[look] : (tint ?? "#f4f4f4")
   const half = BUBBLE + (charge > 0 ? 2 : 0)
   ctx.save()
   if (faded) ctx.globalAlpha = 0.35
@@ -486,7 +513,7 @@ export function drawBubble(
   }
   if (bullet) box(half + 2, "#7fe9ff")
   box(half, "#0d1020")
-  box(half - 1, color)
+  box(half - 1, tint)
   if (charge > 0 && !bullet) {
     ctx.fillStyle = "#7fe9ff"
     const fill = Math.round((half * 2 - 3) * charge)

@@ -1,4 +1,5 @@
 import { ROUTE_COLORS } from "@/lib/game/field-art"
+import { gapAt, type RunCall } from "@/lib/game/handoff"
 import { PLAYS, receiverAt, startsOf } from "@/lib/game/routes"
 
 const TOP = 21 // yards downfield that fit
@@ -33,6 +34,25 @@ export default function PlayArt({ play }: { play: number }) {
           </g>
         )
       })}
+    </svg>
+  )
+}
+
+/** A run from above: the back's path through the gap it's meant for. */
+export function RunArt({ run: { kind, side, gap } }: { run: RunCall }) {
+  const x = gapAt(gap, 1)
+  const start = -side * 2.2
+  // Closer in than a pass, since it all happens at the line
+  return (
+    <svg viewBox="-13 -8 26 15.4" role="img" aria-label={`${kind === "draw" ? "A draw" : `An ${kind} run`} to the ${side < 0 ? "left" : "right"}`} className="block w-full bg-[#1f5f2b]">
+      <path d="M-13 0H13" stroke="#3b82f6" strokeWidth={0.4} />
+      {[-3.6, -1.8, 0, 1.8, 3.6].map((at) => (
+        <rect key={at} x={at - 0.55} y={0.5} width={1.1} height={1.1} fill="#ffffff" />
+      ))}
+      <circle cx={0} cy={4.6} r={0.6} fill="#ffffff" />
+      <path d={`M${start} 5.3Q${kind === "outside" ? x : -side * 0.5} 5 ${x} 1V-5`} fill="none" stroke="#ffd21f" strokeWidth={0.6} strokeDasharray={kind === "draw" ? "1.2 0.7" : undefined} />
+      <path d="M-1.1 0L0 -1.8L1.1 0Z" transform={`translate(${x} -5)`} fill="#ffd21f" />
+      <circle cx={start} cy={5.3} r={0.8} fill="#ffd21f" />
     </svg>
   )
 }

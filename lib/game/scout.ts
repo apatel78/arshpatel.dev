@@ -1,4 +1,5 @@
-import { SCOUT } from "./config"
+import { BACK, SCOUT, SCRAMBLE } from "./config"
+import type { PlayOutcome } from "./downs"
 import { PLAYS, type RouteName } from "./routes"
 
 // What the defense has learned about the quarterback: catches they've given up lately.
@@ -34,3 +35,16 @@ export function watched(tape: Caught[], play: number): number[] {
     .slice(0, 1)
     .map(({ receiver }) => receiver)
 }
+
+/** Adds whether a play was a good scramble, and forgets the oldest ones. */
+export const rememberRun = (legs: boolean[], play: PlayOutcome) =>
+  [...legs, play.kind === "run" && !play.by && play.yards >= SCRAMBLE.good].slice(-SCRAMBLE.expected.of)
+
+/** Whether they've seen enough good scrambles lately to expect another. */
+export const expectsRun = (legs: boolean[]) => legs.filter(Boolean).length >= SCRAMBLE.expected.times
+
+/** Adds whether a play was a handoff, and forgets the oldest ones. */
+export const rememberHandoff = (ground: boolean[], play: PlayOutcome) => [...ground, play.kind === "run" && play.by === "back"].slice(-BACK.expected.of)
+
+/** Whether they've seen enough handoffs lately to crowd the line. */
+export const expectsHandoff = (ground: boolean[]) => ground.filter(Boolean).length >= BACK.expected.times

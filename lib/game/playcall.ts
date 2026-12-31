@@ -1,20 +1,10 @@
 import { COVERAGE, FAIR, type Mode, MODES } from "./config"
-import { CALLS, type CallName, type Defense, defendersAt, isBlitz } from "./coverage"
-import { pocketSeconds } from "./drive"
+import { CALLS, type CallName, callsIn, type Defense, defendersAt, type Family, isBlitz, MIX } from "./coverage"
 import { lookAt } from "./pass"
+import { pocketSeconds } from "./pocket"
+import { dice } from "./rng"
 import { type Plan, PLAYS, receiverAt, startsOf } from "./routes"
 import { throwTo } from "./throw"
-
-/** Random numbers that repeat for the same seed. */
-function dice(seed: number) {
-  let state = (seed * 2654435761) >>> 0
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0
-    let n = Math.imul(state ^ (state >>> 15), 1 | state)
-    n = (n + Math.imul(n ^ (n >>> 7), 61 | n)) ^ n
-    return ((n ^ (n >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 export interface Setup {
   spread?: number
@@ -29,20 +19,24 @@ export function setUp(play: number, call: CallName, seed: number, { spread = 1, 
   const [best, worst] = COVERAGE.skill
   const called = PLAYS[play % PLAYS.length]
   const starts = startsOf(called)
-  // The calls are drawn up for a slot receiver on the left, so everyone inside flips when it's on the right.
-  const jobs = CALLS[call].map((job, i) =>
-    job.kind === "zone" && called.slot === "right" && i !== 0 && i !== 2 ? { ...job, at: { ...job.at, x: -job.at.x } } : { ...job },
-  )
-  // A double team can be on anyone, but goes to whoever has been hurting them.
+  const { name, family, jobs: drawn } = CALLS[call]
+  // The calls are drawn up for a slot receiver on the left, so zones flip over when it's on the right, corners and all.
+  const flip = called.slot === "right"
+  const jobs = drawn.map((job, i) => {
+    const mine = flip && i % 2 === 0 && i < 3 ? drawn[2 - i] : job
+    return mine.kind === "zone" && flip ? { ...mine, at: { ...mine.at, x: -mine.at.x } } : { ...job }
+  })
+  // The safety can help on anyone, but goes to whoever has been hurting them.
   const anyone = Math.floor(roll() * 3)
   const doubled = watch[0] ?? anyone
   jobs.forEach((job) => {
     if (job.kind === "man" && "help" in job) job.on = doubled
   })
-  const isMan = jobs[0].kind === "man"
+  const isMan = family !== "zone"
   const press = starts.map(() => isMan && roll() < 0.4)
   const defense: Defense = {
-    name: call,
+    name,
+    family,
     jobs,
     press,
     mode,
@@ -117,18 +111,29 @@ export function playAt(seed: number, count: number) {
   return order[count % PLAYS.length].i
 }
 
-/** Picks the defense for a play: a few are drawn up, and the first fair one is used. */
+/** Man, zone or a blitz, as often as each should be. */
+export function familyFor(play: number, seed: number): Family {
+  const roll = dice(seed * 53 + play * 7 + 11)()
+  if (roll < MIX.man) return "man"
+  return roll < MIX.man + MIX.zone ? "zone" : "blitz"
+}
+
+/** Picks the defense for a play. The kind is decided first, so it stays as common as it should be. Then a few are drawn up, and the first fair one is used. */
 export function callPlay(play: number, seed: number, setup: Setup = {}): Plan {
   const roll = dice(seed * 31 + play)
-  const names = Object.keys(CALLS) as CallName[]
+  const names = callsIn(familyFor(play, seed))
+  const first = names[Math.floor(roll() * names.length)]
   const [low, high] = MODES[setup.mode ?? "hard"].share
   let closest: { plan: Plan; off: number } | null = null
   const watch = setup.watch ?? []
   // Every route gets its turn to be the answer. Without this, the short ones nearly always are.
   const free = [0, 1, 2].filter((receiver) => !watch.includes(receiver))
   const featured = free[Math.floor(roll() * free.length)]
-  for (let i = 0; i < (watch.length ? FAIR.watchedTries : FAIR.tries); i++) {
-    const plan = setUp(play, names[Math.floor(roll() * names.length)], Math.floor(roll() * 1e9), setup)
+  const tries = watch.length ? FAIR.watchedTries : FAIR.tries
+  for (let i = 0; i < tries; i++) {
+    // One call gets a good chance before the others like it, so none of them is rare.
+    const call = i < tries * FAIR.sameCall ? first : names[Math.floor(roll() * names.length)]
+    const plan = setUp(play, call, Math.floor(roll() * 1e9), setup)
     // Whoever is being taken away comes first, and rules out most of them cheaply.
     if (closest && watch.length && opening(plan, watch) * 0.15 >= closest.off) continue
     const { moments, clear, share, winners, wins } = openness(plan)
@@ -136,7 +141,7 @@ export function callPlay(play: number, seed: number, setup: Setup = {}): Plan {
     const given = watch.reduce((sum, receiver) => sum + wins[receiver], 0)
     const off =
       (winners === 3 ? 0.5 : 0) +
-      Math.max(0, FAIR.clear - clear) * 1.5 +
+      Math.max(0, FAIR.clear - clear) * 4 +
       given * 0.15 +
       Math.max(0, FAIR.featured - wins[featured]) * 0.08 +
       Math.max(0, Math.max(...wins) - FAIR.tooEasy) * 0.04 +

@@ -1,107 +1,70 @@
-import { DRIVE, FIELD, SCORE } from "./config"
-import type { Miss } from "./pass"
+import { DRIVE, SCORE } from "./config"
+import { advance, type Downs, firstDown, lost, type PlayOutcome, yardsGained } from "./downs"
 
-export type PlayOutcome =
-  | { kind: "complete"; yards: number }
-  | { kind: "incomplete"; why?: Miss }
-  | { kind: "sack" }
-  | { kind: "run"; yards: number }
-  | { kind: "intercepted" }
+// Quick Play: one drive after another against the clock, for arcade points.
+// Losing the ball costs time and field position, but only the clock ends the run.
 
-export type RunEnd = "time" | "downs"
-
-export interface Run {
-  ballOn: number // yards from our own goal line
-  down: number
-  toGo: number
+export interface Run extends Downs {
   score: number
   touchdowns: number
   streak: number
   plays: number
   secondsLeft: number
-  over: RunEnd | null
+  over: boolean
 }
 
 export function newRun(): Run {
   return {
-    ballOn: DRIVE.startLine,
-    down: 1,
-    toGo: DRIVE.yardsToGain,
+    ...firstDown(DRIVE.startLine),
     score: 0,
     touchdowns: 0,
     streak: 0,
     plays: 0,
     secondsLeft: DRIVE.runSeconds,
-    over: null,
+    over: false,
   }
 }
-
-/** Seconds before the rush gets home. */
-export const pocketSeconds = (blitz = false) => DRIVE.pocketSeconds * (blitz ? DRIVE.blitzPocket : 1)
 
 /** Runs the clock. A play already under way when it hits zero still counts. */
 export function tick(run: Run, seconds: number): Run {
   return run.over ? run : { ...run, secondsLeft: Math.max(0, run.secondsLeft - seconds) }
 }
 
+/** How many times over a play's yards count, for a first down or a long gain. */
+export const timesFor = ({ toGo }: Downs, gained: number) => SCORE.long.find(({ yards }) => gained >= yards)?.times ?? (gained >= toGo ? SCORE.firstDown : 1)
+
 export function applyPlay(run: Run, play: PlayOutcome): Run {
   if (run.over) return run
-  const next = { ...run, plays: run.plays + 1, secondsLeft: Math.max(0, run.secondsLeft - DRIVE.huddleSeconds) }
-
-  if (play.kind === "intercepted") {
-    // It costs time and field position, but not the run.
-    const secondsLeft = Math.max(0, run.secondsLeft - DRIVE.interceptionSeconds)
-    return {
-      ...next,
-      streak: 0,
-      secondsLeft,
-      ballOn: DRIVE.startLine,
-      down: 1,
-      toGo: DRIVE.yardsToGain,
-      over: secondsLeft === 0 ? "time" : null,
-    }
+  const clock = (seconds: number) => {
+    const secondsLeft = Math.max(0, run.secondsLeft - seconds)
+    return { secondsLeft, over: secondsLeft === 0 }
   }
+  const next = { ...run, plays: run.plays + 1, ...clock(play.kind === "sack" ? DRIVE.sackSeconds : DRIVE.huddleSeconds) }
+  const turnover = () => ({ ...next, ...firstDown(DRIVE.turnoverLine), ...clock(DRIVE.turnoverSeconds), streak: 0 })
 
-  const room = FIELD.length - run.ballOn
-  const gained =
-    play.kind === "complete" || play.kind === "run" ? Math.max(1 - run.ballOn, Math.min(play.yards, room)) : play.kind === "sack" ? -Math.min(DRIVE.sackYards, run.ballOn - 1) : 0
+  if (lost(play)) return turnover()
 
-  next.ballOn = run.ballOn + gained
+  const gained = yardsGained(run.ballOn, play)
   if (play.kind === "complete") {
     next.streak = Math.min(SCORE.maxStreak, run.streak + 1)
     const bonus = 1 + (next.streak - 1) * SCORE.streakBonus
-    next.score += Math.round(Math.max(0, gained) * SCORE.perYard * bonus) + (gained >= SCORE.bigPlayYards ? SCORE.bigPlay : 0)
+    // The bonus is for throwing, so yards after the catch count the same as on any run.
+    const ran = Math.min(Math.max(0, gained), Math.max(0, play.after ?? 0))
+    next.score += Math.round(((Math.max(0, gained) - ran) * bonus + ran) * SCORE.perYard * timesFor(run, gained))
   } else if (play.kind === "run") {
     // Running scores yards, but doesn't build or break a passing streak.
-    next.score += Math.max(0, gained) * SCORE.perYard + (gained >= SCORE.bigPlayYards ? SCORE.bigPlay : 0)
+    next.score += Math.round(Math.max(0, gained) * (play.by === "back" ? SCORE.perHandoffYard : SCORE.perYard) * timesFor(run, gained))
   } else {
     next.streak = 0
   }
 
-  if (next.ballOn >= FIELD.length) {
-    // Touchdown: score it and start again from our own 25.
+  const moved = advance(run, gained)
+  if (moved.next === "touchdown") {
+    // Score it and start again from our own 25.
     next.score += SCORE.touchdown
     next.touchdowns += 1
-    next.ballOn = DRIVE.startLine
-    next.down = 1
-    next.toGo = DRIVE.yardsToGain
-  } else if (gained >= run.toGo) {
-    next.down = 1
-    next.toGo = Math.min(DRIVE.yardsToGain, FIELD.length - next.ballOn)
-  } else if (run.down >= DRIVE.downs) {
-    return { ...next, over: "downs" }
-  } else {
-    next.down = run.down + 1
-    next.toGo = run.toGo - gained
-  }
-
-  return next.secondsLeft <= 0 ? { ...next, over: "time" } : next
-}
-
-/** For the scoreboard: "2nd & 7 at OPP 34". */
-export function situation(run: Run) {
-  const down = ["1st", "2nd", "3rd", "4th"][run.down - 1]
-  const goal = run.ballOn + run.toGo >= FIELD.length
-  const side = run.ballOn === 50 ? "50" : run.ballOn < 50 ? `OWN ${run.ballOn}` : `OPP ${FIELD.length - run.ballOn}`
-  return `${down} & ${goal ? "goal" : run.toGo} at ${side}`
+    Object.assign(next, firstDown(DRIVE.startLine))
+  } else if (moved.next === "turnover") return turnover()
+  else Object.assign(next, moved.downs)
+  return next
 }

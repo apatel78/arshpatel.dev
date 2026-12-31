@@ -1,11 +1,11 @@
-import { CATCH, FIELD, LANE, PLAYERS, SHORT } from "./config"
+import { CATCH, FIELD, LANE, SHORT } from "./config"
 import { type Flight, playersOnPass, type Plan } from "./routes"
 import { ballAt, type Point } from "./throw"
 
 export type Miss = "off target" | "underthrown" | "broken up" | "out of bounds"
 
 export type PassResult =
-  | { kind: "complete"; receiver: number; yards: number }
+  | { kind: "complete"; receiver: number; dive: boolean } // caught where the ball came down; a dive ends the play there
   | { kind: "incomplete"; why: Miss }
   | { kind: "intercepted"; defender: number }
 
@@ -43,27 +43,20 @@ export function readPass(target: Point, receivers: Point[], defenders: Point[], 
 /**
  * Decides a pass when the ball comes down. An easy ball to an open receiver is
  * always caught; chance only matters on a stretch or with a defender there.
- * random returns 0 to 1, so tests can fix it.
+ * random returns 0 to 1. The game gives each play its own dice, so a run can be replayed.
  */
 export function resolvePass(
   target: Point,
   receivers: Point[],
   defenders: Point[],
-  { random = Math.random, short = 0 }: { random?: () => number; short?: number } = {},
+  { random, short = 0 }: { random: () => number; short?: number },
 ): PassResult {
   if (Math.abs(target.x) > FIELD.halfWidth) return { kind: "incomplete", why: "out of bounds" }
   const { reachable, stretch, receiver, defender, pressure } = readPass(target, receivers, defenders, short)
   const mix = (usual: number, underthrown: number) => usual + (underthrown - usual) * short
 
   const chance = (1 - stretch) * (1 - (1 - mix(CATCH.contestedChance, SHORT.contestedChance)) * pressure)
-  if (reachable && random() < chance) {
-    const openness = Math.min(1, defender.distance / 6)
-    return {
-      kind: "complete",
-      receiver: receiver.index,
-      yards: Math.round(target.z + PLAYERS.yardsAfterCatch * openness * (1 - short) * (1 - stretch) * random()),
-    }
-  }
+  if (reachable && random() < chance) return { kind: "complete", receiver: receiver.index, dive: receiver.distance > CATCH.dive }
   const steal = reachable ? mix(CATCH.interceptionChance, SHORT.interceptionChance) : CATCH.loneInterceptionChance
   if (random() < steal * pressure) return { kind: "intercepted", defender: defender.index }
   return { kind: "incomplete", why: short >= 0.5 ? "underthrown" : reachable && pressure > 0 ? "broken up" : "off target" }
@@ -91,7 +84,7 @@ export function lookAt(plan: Plan, flight: Flight): Look {
 export function settlePass(
   plan: Plan,
   flight: Flight,
-  { random = Math.random }: { random?: () => number } = {},
+  { random }: { random: () => number },
 ): { result: PassResult; at: number } {
   const lane = inTheLane(plan, flight)
   if (lane) {

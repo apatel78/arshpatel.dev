@@ -8,8 +8,11 @@ export const THROW = {
   releaseHeight: 2,
   catchHeight: 1.3,
   bulletHold: 0.22, // holding this long turns a lob into a bullet
-  hurried: 0.8, // share of the pocket time after which throws start to fall short
+  hurried: 0.92, // share of the pocket time after which throws start to fall short. Later than anyone needs for a deep route
+  // A deep lob to someone running downfield comes down in front of them, so they run under it and away from whoever is chasing.
+  lead: { from: 13, full: 22, yards: 1.6 }, // starts at this many yards downfield, and is all there by full
   hurriedYards: 2.5, // short, at the last moment
+  weak: { from: 15, chance: 0.05, yards: 4 }, // now and then a throw this many yards downfield just doesn't get there
 }
 
 // A tap is a lob and a hold is a bullet. flight time is base + distance * perYard.
@@ -24,6 +27,8 @@ export const VIEW = {
   watch: 4.6, // rises to here once the ball is away, so a blocker can't hide the catch
   wide: { aspect: 1.4, fov: 60, back: 2, spread: 0.68, turn: 34 }, // back is yards behind the quarterback; turn is how far you can look to each side, in degrees
   tall: { aspect: 0.5, fov: 88, back: 6.5, spread: 0.42, turn: 40 },
+  runner: { back: 8.2, eye: 5.2, follow: 10 }, // behind a running back, high enough to see the gaps over the line
+  receiver: { back: 6, eye: 3.8, follow: 10 }, // behind a receiver running with the ball, far enough back to see most chasers; follow is how closely it keeps up sideways
 }
 
 // The rule of thumb: generous when the receiver can reach the ball, harsh when only a defender can.
@@ -31,6 +36,7 @@ export const CATCH = {
   adjustSpeed: 4, // how fast the intended receiver can leave the route for the ball
   maxAdjust: 2.4, // yards, at most
   easyReach: 0.5, // a ball this close after adjusting is a sure catch
+  dive: 0.8, // from here on it's a diving catch, which ends the play
   reach: 1.5, // the longest dive; the chance fades to nothing here
   contestRadius: 1.6, // a defender this close can fight for the ball
   contestedChance: 0, // of a catch with a defender right on the ball
@@ -55,7 +61,6 @@ export const SHORT = {
 
 export const PLAYERS = {
   receiverSpeed: 6,
-  yardsAfterCatch: 12, // at most, when wide open
 }
 
 export const COVERAGE = {
@@ -91,16 +96,96 @@ export const SCRAMBLE = {
   expected: { times: 2, of: 6 }, // good ones, out of the last few plays, before they expect it
 }
 
-// Each mode stays the same for the whole run. Easy shows who's open and has slower defenders. Hard is the full defense, with nothing to help you read it.
+// A juke or a spin that fails looks the same, but the closest defender isn't fooled: he stays with the runner and makes the tackle as it ends.
+export const READ = {
+  near: 3, // yards away he can be
+  speed: 12, // fast enough to keep up with a sidestep
+}
+
+// A receiver running after the catch: slower than the quarterback's burst, since everyone knows who has the ball.
+export const CATCH_RUN = {
+  speed: 4.6,
+  tired: 4.1,
+  fade: [0.9, 2.4],
+  accel: 22,
+  jog: 0.78, // the share of that speed the receiver runs at until the player steers
+  chase: 1.2, // yards a second faster than defenders cover, so running straight isn't enough
+  chaseAccel: 8.5, // slow enough to turn that a move leaves them behind
+  chaseTired: 4.8, // the speed they fade to, so a runner who gets past everyone can go all the way
+  brake: 20, // defenders slow down to make the tackle, which gives you a moment to do something
+  lineSpeed: 4,
+  body: 0.7,
+  tackle: 0.8,
+  armTackle: 0.5, // by someone who is being blocked
+  wrapped: 1.2, // a defender this close when the ball arrives makes the tackle right there
+  notice: 0.22, // seconds before defenders turn from the ball to the runner
+  shed: 0.8, // and before the rushers turn around
+  grace: { lasts: 0.6, room: 1.2, shoved: 0.2 }, // nobody can tackle you this soon, and you hold them this far off, then shove them back
+  secure: 0.6, // before the first juke or spin
+  // One move at the right moment beats pressing them all the time. With nobody on their feet as near as whiff.near,
+  // the move is wasted: the next one takes longer and the runner slows down for a moment.
+  whiff: { near: 2.5, behind: 3, recharge: 2.5, lasts: 0.7, speed: 0.3 },
+  juke: { lasts: 0.22, speed: 9, forward: 0.4, fools: 2.1, dazed: 0.2, recharge: 2.2, tires: 0.7 }, // forward is the share of your speed upfield you keep
+  spin: { lasts: 0.45, speed: 0.85, reach: 1.25, dazed: 1.25, recharge: 2.1, tires: 0.35 },
+  cut: { near: 3.2, sharp: 1.5, dazed: 0.7, recharge: 3, burst: 1.3, lasts: 0.8 }, // a sharp turn right in front of someone, without a move, and the burst of speed it earns
+  // Chasers guess up to lead seconds ahead, but believe a cut late, and unless they're behind, lose up to slip of their speed to it.
+  // The last one stays deep yards deeper until the runner is close. Anyone right behind goes around to the side, flank yards over, and dives.
+  pursuit: { lead: 0.9, deep: 4, close: 5, late: 0.33, slip: 0.9, flank: 1.3, dive: 1 },
+  block: { speed: 6.4, sees: 16, lasts: 1.1, drive: 0.7, room: 0.75 }, // drive is how fast a held defender still moves; room is the space between bodies
+  handover: 0.25, // seconds for the camera to reach the receiver
+  slow: 0.25, // how fast the play goes at the start of that, as a share
+}
+
+// A handoff, up to the moment the back has the ball
+export const HANDOFF = {
+  quick: 0.45, // seconds from the snap
+  draw: 1.05, // and on a draw, after pretending to pass
+  beside: 2.2, // yards to the side of the quarterback the back lines up
+  aside: 3.6, // and on a pass, out of the way of the view
+  run: 1.3, // and how far they've come by the time they get the ball
+  depth: -5.3,
+  opens: { clear: 0.75, met: 0.45 }, // how often the called gap is the one that opens, without and with a linebacker in front of it
+  opening: 0.8, // seconds a gap takes to open
+  driving: 1.6, // and the line takes to push forward
+  push: 0.8, // yards past where the ball was
+  room: 1.5, // from the middle of an open gap to the blockers beside it
+  tight: 1.15, // between the other blockers
+  crowd: 0.62, // how close they come when they expect a run, as a share of the usual
+}
+
+// The running back with the ball. Like a receiver, but through traffic, and nobody waits to tackle.
+export const BACK = {
+  ...CATCH_RUN,
+  grace: undefined,
+  speed: 5.4,
+  tired: 4.5,
+  fade: [1.8, 3.4],
+  jog: 0.85, // the share of that speed until the player steers
+  chase: 0.5,
+  chaseTired: { speed: 5.1, fade: [2.6, 4.4] }, // so getting past everyone can go a long way
+  secure: 0.3,
+  notice: [0.9, 0.15, 0.5], // seconds before the corners, the linebacker and the safety see who has it
+  fooled: 0.25, // later on a draw
+  wide: 0.2, // later on an outside run, since they have to find a way around the line
+  ready: 0.4, // sooner when they expect a run
+  rushed: 0.85, // and the share of the time the line holds up then
+  around: 0.35, // seconds longer the line holds on an outside run, which takes longer to get there
+  edge: 1, // yards inside an end who is guarding an edge where he goes after the runner
+  slide: 2, // yards a second a runner stuck behind a lineman slides toward the open gap
+  falls: 0.2, // seconds of running they still gain while being tackled
+  shed: 1.5, // seconds the line holds the rushers
+  expected: { times: 3, of: 5 }, // handoffs, out of the last few plays, before they crowd the line on hard
+}
+
+// Each mode stays the same for the whole run. Easy has slower defenders. Hard is the full defense, which also learns.
+// chaseFade is when defenders tire on a run after a catch, in seconds. It's later on easy, where they start out slower.
+// fails is how often the defender sees through a juke or a spin.
 // share is how many of all possible throws are good ones, from least to most.
 export const MODES = {
-  easy: { colors: true, speed: -0.3, ballSpeed: -0.4, react: 0.12, share: [0.34, 0.6] },
-  hard: { colors: false, speed: 0.05, ballSpeed: 0.1, react: -0.02, share: [0.28, 0.54] },
+  easy: { speed: -0.3, ballSpeed: -0.4, react: 0.12, chaseFade: [3.2, 5], fails: 0.1, share: [0.34, 0.6] },
+  hard: { speed: 0.05, ballSpeed: 0.1, react: -0.02, chaseFade: [2.5, 4], fails: 0.2, share: [0.28, 0.54] },
 }
 export type Mode = keyof typeof MODES
-
-// On easy, green has to stay true this long, so there is time to react to it.
-export const GREEN_LASTS = 0.4
 
 // On hard, the defense takes away what has been working. Each rule is catches out of the last few.
 export const SCOUT = {
@@ -116,28 +201,37 @@ export const FAIR = {
   clear: 0.65, // seconds, at least, that someone is open and has visible space around them
   space: 2, // yards to the nearest defender that look like space
   tries: 32,
+  sameCall: 0.4, // share of the tries that stick to the first call
   featured: 3, // checks out of 20 that the play's featured receiver should be open, so every route gets its turn
   tooEasy: 11, // and more than this for anyone is open too long
   watchedTries: 48, // when there is someone to take away too
 }
 
+// How often the ball comes loose, and it's always lost: on a tackle, on one right after a juke or a spin fails, and on a sack.
+export const FUMBLE = { tackle: 0.01, failed: 0.05, sack: 0.04 }
+
 export const DRIVE = {
   startLine: 25,
+  turnoverLine: 30, // where the next drive starts after losing the ball
   downs: 4,
   yardsToGain: 10,
-  runSeconds: 75,
+  runSeconds: 135,
   pocketSeconds: 2.9, // time before a sack
   blitzPocket: 0.7, // share of the time you get against a blitz
   sackYards: 6,
   huddleSeconds: 2, // off the clock after every play
-  interceptionSeconds: 15, // lost off the clock
+  // Off the clock instead of the huddle's
+  sackSeconds: 5,
+  turnoverSeconds: 15, // an interception, a fumble or a failed last down
 }
 
 export const SCORE = {
   perYard: 10,
-  touchdown: 500,
+  perHandoffYard: 20, // more, since handoffs gain less and use the clock the whole way
+  touchdown: 1000,
   streakBonus: 0.1, // more for the yards, for each completion in a row after the first
   maxStreak: 6,
-  bigPlay: 100,
-  bigPlayYards: 15,
+  // A play's yards are worth this many times more. Only the best one counts, and touchdowns' own points stay the same.
+  firstDown: 1.25,
+  long: [{ yards: 50, times: 3 }, { yards: 25, times: 2 }, { yards: 10, times: 1.5 }],
 }

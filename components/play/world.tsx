@@ -1,12 +1,14 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import Football from "./football"
 import { HousePanel, Panel, ProjectPanel, WorkshopPanel } from "./place-panel"
+import SoundButton from "./sound-button"
 import Town from "./town"
 import ContactMeModal from "@/components/contact-me-modal"
 import { pixelFont } from "@/lib/fonts"
+import { play, startSound } from "@/lib/game/sound"
 import { doorOf, type Place, PLACES, START, type Tile } from "@/lib/game/town"
 
 type Open = Place["id"] | "menu" | null
@@ -18,8 +20,11 @@ export default function World() {
   const [open, setOpen] = useState<Open>(null)
   const from = useRef<Tile>(START) // where to put the player when they come back
 
+  useEffect(startSound, [])
+
   const visit = (place: Place, player: Tile) => {
     from.current = player
+    play("door")
     if (place.id === "stadium") {
       setOpen(null)
       setPlaying(true)
@@ -32,7 +37,15 @@ export default function World() {
   return (
     <div className={`${pixelFont.className} relative h-[calc(100dvh-4rem)] min-h-[18rem] overflow-hidden overscroll-none bg-[#1d5a2c] text-white`}>
       {playing ? (
-        <Football onExit={() => setPlaying(false)} />
+        <>
+          <Football
+            onExit={() => {
+              play("door")
+              setPlaying(false)
+            }}
+          />
+          <SoundButton className="absolute bottom-3 left-[5.75rem] sm:left-24" />
+        </>
       ) : (
         <>
           <Town start={from.current} paused={open !== null} onOpen={visit} />
@@ -40,9 +53,12 @@ export default function World() {
             <Link href="/" className={cornerButton}>
               Exit
             </Link>
-            <button type="button" onClick={() => setOpen("menu")} className={cornerButton}>
-              Places
-            </button>
+            <div className="flex gap-2">
+              <SoundButton className="" />
+              <button type="button" onClick={() => setOpen("menu")} className={cornerButton}>
+                Places
+              </button>
+            </div>
           </div>
         </>
       )}

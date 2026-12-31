@@ -1,5 +1,5 @@
-import { PASSES, SHORT, THROW } from "./config"
-import { type Flight, type Plan, receiverAt } from "./routes"
+import { FIELD, PASSES, SHORT, THROW } from "./config"
+import { type Flight, type Plan, type Receiver, receiverAt } from "./routes"
 import { QB_DEPTH } from "./view"
 
 export interface Point {
@@ -9,8 +9,22 @@ export interface Point {
 
 export type Touch = keyof typeof PASSES
 
+/** Out in front of a receiver on a deep route, but never out of bounds or past the end zone. */
+function ahead(receiver: Receiver, target: Point, at: number): Point {
+  const { from, full, yards } = THROW.lead
+  const lead = yards * Math.min(1, Math.max(0, (target.z - from) / (full - from)))
+  const before = receiverAt(receiver, at - 0.05)
+  const [vx, vz] = [(target.x - before.x) / 0.05, (target.z - before.z) / 0.05]
+  const speed = Math.hypot(vx, vz)
+  // Someone cutting across, or stopped, wants the ball right at them.
+  if (!lead || vz < speed * 0.6 || speed < 1) return target
+  const x = target.x + (vx / speed) * lead
+  const z = target.z + (vz / speed) * lead
+  return Math.abs(x) > FIELD.halfWidth - 1 || z > (receiver.maxZ ?? Infinity) ? target : { x, z }
+}
+
 /** Leads a receiver: finds where they'll be when the ball gets there, and throws it to that spot. */
-export function throwTo({ receivers }: Plan, receiver: number, thrownAt: number, touch: Touch, hurry = 0): Flight {
+export function throwTo({ receivers }: Plan, receiver: number, thrownAt: number, touch: Touch, hurry = 0, weak = 0): Flight {
   const { base, perYard, reach, readTime } = PASSES[touch]
   let time = base
   let target = receiverAt(receivers[receiver], thrownAt)
@@ -18,9 +32,10 @@ export function throwTo({ receivers }: Plan, receiver: number, thrownAt: number,
     time = base + Math.hypot(target.x, target.z + QB_DEPTH) * perYard
     target = receiverAt(receivers[receiver], thrownAt + time)
   }
-  // Too far for this kind of throw, or thrown with a rusher in your face: it comes down short.
+  if (touch === "lob") target = ahead(receivers[receiver], target, thrownAt + time)
+  // Too far for this kind of throw, or thrown with a rusher in your face, or weak yards short of a good throw: it comes down short.
   const distance = Math.hypot(target.x, target.z + QB_DEPTH)
-  const missing = Math.max(0, distance - reach) + hurry * THROW.hurriedYards
+  const missing = Math.max(0, distance - reach) + hurry * THROW.hurriedYards + weak
   const share = Math.max(0.2, 1 - missing / distance)
   return {
     receiver,
