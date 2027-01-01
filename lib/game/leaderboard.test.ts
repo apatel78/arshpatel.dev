@@ -6,6 +6,7 @@ import { dice } from "./rng"
 import { newTicket, readTicket } from "../tickets"
 import { saveScore, topScores } from "../scores"
 import { tooMany } from "../people"
+import { POST as postScore } from "../../app/api/play/score/route"
 
 /** A whole run the way the game plays it, and what the browser would send. */
 function playRun(seed: number) {
@@ -53,6 +54,27 @@ describe("getting on the board", () => {
   it("takes three letters, and not rude ones", () => {
     expect(initialsFrom("ARS")).toBe("ARS")
     for (const bad of ["AR", "ars", "ARSH", "A1B", "ASS", 5, null, "ABC\n"]) expect(initialsFrom(bad)).toBeNull()
+  })
+  it("turns away rude words, near misses and database words", () => {
+    for (const bad of ["FUK", "FCK", "CNT", "DIK", "NGA", "FAG", "SHT", "XXX", "SQL", "ADD", "SET"]) expect(initialsFrom(bad), bad).toBeNull()
+    for (const fine of ["ARS", "ABC", "JON", "SAM", "MAX", "LEE", "KIM", "DAN", "AJP"]) expect(initialsFrom(fine), fine).toBe(fine)
+  })
+  it("turns away rude words and database commands at the server, whatever the page allows, and saves nothing", async () => {
+    vi.stubEnv("DATABASE_URL", "")
+    const now = Date.now()
+    const { plays, run } = Array.from({ length: 50 }, (_, seed) => playRun(seed)).find(({ run }) => run.score > 0)!
+    const ticket = newTicket("hard", now - 1800_000)
+    let visitor = 0
+    const send = (initials: unknown) =>
+      postScore(new Request("http://localhost", { method: "POST", headers: { "x-forwarded-for": `9.9.9.${visitor++}` }, body: JSON.stringify({ ticket, plays, initials }) }))
+    for (const bad of ["FUK", "fuk", "SQL", "DROP TABLE scores", "ABC'; DROP TABLE scores;--", "' OR 1=1 --", "A'B", "AB;", "ＡＢＣ", "ABC\n", ["ABC"], { raw: "ABC" }, null]) {
+      expect((await send(bad)).status, String(bad)).toBe(400)
+    }
+    expect((await topScores()).hard).toEqual([])
+    expect((await send("ABC")).status).toBe(200)
+    expect((await topScores()).hard).toEqual([{ initials: "ABC", score: run.score, touchdowns: run.touchdowns }])
+    vi.unstubAllEnvs()
+    delete (globalThis as { scoreMemory?: unknown }).scoreMemory
   })
   it("needs a score above zero that beats the last one", () => {
     const full = Array.from({ length: TOP }, (_, i) => ({ initials: "ABC", score: 1000 - i * 10, touchdowns: 0 }))

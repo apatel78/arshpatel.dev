@@ -25,7 +25,13 @@ const BETWEEN = 1 // seconds that seeing a result, picking a play and snapping t
 const SLACK = 5 // seconds the server's clock can start late, since the game doesn't wait for it
 export const TICKET_HOURS = 3 // the plays wait to be picked for as long as the player likes
 
-const BLOCKED = new Set(["ASS", "CUM", "COK", "DIK", "FAG", "FUC", "FUK", "FUX", "GAY", "JEW", "KKK", "KYS", "NGR", "NIG", "SEX", "TIT", "WTF"])
+// Rude words, slurs and the usual ways around a list like this. Checked on the server as well as in the browser.
+const RUDE = `ANL ANS ANU ASS AZZ BCH BJS BTH BUM CLT CNT COC COK COQ CUK CUM CUN DCK DIC DIE DIK DIX DMN DYK FAG FAP FCK FFS FGT FKU FML FUC FUK FUQ FUX FVK
+  GAY GFY GOK GUK HOE HOR JAP JEW JIZ JZZ KIK KKK KMS KNT KOK KUM KUK KYK KYS LSD MLF NAZ NGA NGG NGR NIG NIP NOB NZI OMF PAK PED PDO PEE PIS PNS POO POS PSS PUS
+  RAP RPE RTD SEX SHT SLT SLU SOB SPC SPK STF SUC SUK SXX TIT TRN TTS TWT VAG VAJ WNK WOG WOP WHR WTF XXX`
+// Nothing typed here can run in the database, but these would look like someone trying.
+const DATABASE = "ADD DEL SET SQL USE"
+const BLOCKED = new Set(`${RUDE} ${DATABASE}`.split(/\s+/))
 
 /** Three capital letters, or null. */
 export const initialsFrom = (input: unknown) => (typeof input === "string" && /^[A-Z]{3}$/.test(input) && !BLOCKED.has(input) ? input : null)
