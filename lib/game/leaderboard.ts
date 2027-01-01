@@ -23,12 +23,13 @@ export const TOP = 10
 const QUICKEST = 0.3 // seconds off the clock that any play takes, unless time ran out
 const BETWEEN = 1 // seconds that seeing a result, picking a play and snapping take at the very least
 const SLACK = 5 // seconds the server's clock can start late, since the game doesn't wait for it
+const HIGHEST = 50_000 // in thousands of simulated games, even a near perfect player stayed under 42,000
 export const TICKET_HOURS = 3 // the plays wait to be picked for as long as the player likes
 
 // Rude words, slurs and the usual ways around a list like this. Checked on the server as well as in the browser.
-const RUDE = `ANL ANS ANU ASS AZZ BCH BJS BTH BUM CLT CNT COC COK COQ CUK CUM CUN DCK DIC DIE DIK DIX DMN DYK FAG FAP FCK FFS FGT FKU FML FUC FUK FUQ FUX FVK
-  GAY GFY GOK GUK HOE HOR JAP JEW JIZ JZZ KIK KKK KMS KNT KOK KUM KUK KYK KYS LSD MLF NAZ NGA NGG NGR NIG NIP NOB NZI OMF PAK PED PDO PEE PIS PNS POO POS PSS PUS
-  RAP RPE RTD SEX SHT SLT SLU SOB SPC SPK STF SUC SUK SXX TIT TRN TTS TWT VAG VAJ WNK WOG WOP WHR WTF XXX`
+const RUDE = `ANL ANS ANU ASS AZZ BCH BJS BUM CLT CNT COC COK COQ CUK CUM CUN DCK DIC DIE DIK DIX DYK FAG FAP FCK FFS FGT FKU FML FUC FUK FUQ FUX FVK
+  GAY GFY GOK GUK HOE JAP JEW JIZ JZZ KKK KMS KNT KOK KUM KUK KYK KYS MLF NAZ NGA NGG NGR NIG NIP NZI PED PDO PEE PIS PNS POO POS PSS PUS
+  RAP RPE RTD SEX SHT SLT SLU SOB SPC SPK STF SUC SUK SXX TIT TRN TTS TWT VAG VAJ WNK WOG WOP WHR WTF XXX CNK FGG FKK JWS SHI`
 // Nothing typed here can run in the database, but these would look like someone trying.
 const DATABASE = "ADD DEL SET SQL USE"
 const BLOCKED = new Set(`${RUDE} ${DATABASE}`.split(/\s+/))
@@ -52,6 +53,22 @@ function isOutcome(input: unknown): input is PlayOutcome {
   return kind === "complete" && isYards(yards) && (after === undefined || isYards(after))
 }
 
+/**
+ * The least time a play can take: on the clock, and in all. The clock waits during a run after a catch.
+ * Set a little under the quickest of about 60,000 simulated plays, so a real one is never refused.
+ */
+function quickest(play: PlayOutcome) {
+  let clock = QUICKEST
+  let after = 0
+  if (play.kind === "sack") clock = 1.5
+  if (play.kind === "run") clock = 0.5 + Math.max(0, play.yards) / 10
+  if (play.kind === "complete") {
+    after = Math.max(0, Math.min(play.after ?? 0, play.yards))
+    clock = Math.max(QUICKEST, 0.25 + (play.yards - after) / 14)
+  }
+  return { clock, all: clock + after / 12 }
+}
+
 /** Plays a run back. null unless it's a whole run that could have happened in this many seconds of real time. */
 export function replay(plays: unknown, elapsed: number): Run | null {
   if (!Array.isArray(plays)) return null
@@ -61,9 +78,10 @@ export function replay(plays: unknown, elapsed: number): Run | null {
     const left = played?.left
     if (run.over || typeof left !== "number" || !(left >= 0 && left <= run.secondsLeft) || !isOutcome(played!.outcome)) return null
     const used = run.secondsLeft - left
-    if (used < QUICKEST && left > 0) return null
-    least += used + BETWEEN
+    const need = quickest(played!.outcome)
+    if (used < need.clock && left > 0) return null
+    least += Math.max(used - need.clock, 0) + need.all + BETWEEN
     run = applyPlay({ ...run, secondsLeft: left }, played!.outcome)
   }
-  return run.over && least <= elapsed + SLACK ? run : null
+  return run.over && run.score <= HIGHEST && least <= elapsed + SLACK ? run : null
 }

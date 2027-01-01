@@ -5,23 +5,15 @@ import { useState, useRef, useEffect } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import { X, Send } from "lucide-react"
 import { sendEmail } from "@/components/actions/sendEmail"
-
-const RATE_LIMIT_WINDOW_MS = 60 * 1000; 
-const RATE_LIMIT_MAX_REQUESTS = 3;  
+import { LIMITS, mailLink, type Message } from "@/lib/contact"
+import { profile } from "@/lib/content"
 
 interface ContactMeModalProps {
   onClose: () => void
 }
 
-interface FormData {
-  name: string
-  email: string
-  subject: string
-  message: string
-}
-
 export default function ContactMeModal({ onClose }: ContactMeModalProps) {
-  const [formData, setFormData] = useState<FormData>({
+  const [formData, setFormData] = useState<Message>({
     name: "",
     email: "",
     subject: "",
@@ -32,21 +24,18 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  const submissionTimestamps = useRef<number[]>([]);
+  // Two things that give bots away: a box people can't see, and how fast the form was filled in.
+  const extra = useRef<HTMLInputElement>(null)
+  const opened = useRef(0)
 
   // Whatever opened the form, so keyboard users return to it on close.
   const [opener] = useState(() => document.activeElement as HTMLElement | null)
 
   useEffect(() => {
-    const intervalId = setInterval(() => {
-      const now = Date.now();
-      submissionTimestamps.current = submissionTimestamps.current.filter(
-        (timestamp) => timestamp > now - RATE_LIMIT_WINDOW_MS
-      );
-    }, RATE_LIMIT_WINDOW_MS); 
+    opened.current = performance.now()
+  }, [])
 
-    return () => clearInterval(intervalId);
-  }, []);
+  const tooLong = formData.message.trim().length - LIMITS.message
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
@@ -55,33 +44,22 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (isSubmitting) return
-
-    const now = Date.now();
-    submissionTimestamps.current = submissionTimestamps.current.filter(
-      (timestamp) => timestamp > now - RATE_LIMIT_WINDOW_MS
-    );
-
-    if (submissionTimestamps.current.length >= RATE_LIMIT_MAX_REQUESTS) {
-        setSubmitStatus('error');
-        setErrorMessage("Too many attempts. Please wait a minute and try again.");
-        setIsSubmitting(false);
-        return; 
-    }
+    if (isSubmitting || tooLong > 0) return
 
     setIsSubmitting(true)
     setSubmitStatus('idle')
     setErrorMessage(null)
 
-    submissionTimestamps.current.push(now);
-
-    const result = await sendEmail(formData)
+    // No answer at all, such as with no connection, counts as not sent.
+    const result = await sendEmail({ ...formData, extra: extra.current?.value ?? "", took: performance.now() - opened.current }).catch(() => ({ success: false, error: "The form isn't working right now." }))
 
     setIsSubmitting(false)
 
     if (result.success) {
       setSubmitStatus('success')
     } else {
+      // If autofill filled the hidden box, the next try should still work.
+      if (extra.current) extra.current.value = ""
       setSubmitStatus('error')
       setErrorMessage(result.error || "An unknown error occurred.")
     }
@@ -124,6 +102,10 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              <div aria-hidden="true" className="absolute -left-[9999px]">
+                <label htmlFor="extra">Leave this empty</label>
+                <input ref={extra} type="text" id="extra" name="extra" tabIndex={-1} autoComplete="off" />
+              </div>
               <div>
                 <label htmlFor="name" className="block text-sm font-medium mb-1 text-foreground">
                   Name
@@ -133,6 +115,7 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
                   id="name"
                   name="name"
                   value={formData.name}
+                  maxLength={LIMITS.name}
                   onChange={handleChange}
                   required
                   disabled={isSubmitting}
@@ -149,6 +132,7 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
                   id="email"
                   name="email"
                   value={formData.email}
+                  maxLength={LIMITS.email}
                   onChange={handleChange}
                   required
                   disabled={isSubmitting}
@@ -165,6 +149,7 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
                   id="subject"
                   name="subject"
                   value={formData.subject}
+                  maxLength={LIMITS.subject}
                   onChange={handleChange}
                   required
                   disabled={isSubmitting}
@@ -180,21 +165,33 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
                   id="message"
                   name="message"
                   value={formData.message}
+                  aria-describedby={tooLong > 0 ? "too-long" : undefined}
                   onChange={handleChange}
                   required
                   rows={4}
                   disabled={isSubmitting}
                   className="w-full px-3 py-2 bg-background border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-ring text-foreground disabled:opacity-50"
                 ></textarea>
+                {tooLong > 0 && (
+                  <p id="too-long" role="status" className="mt-1 text-sm text-destructive">
+                    Your message is {tooLong.toLocaleString("en-US")} {tooLong === 1 ? "character" : "characters"} too long.
+                  </p>
+                )}
               </div>
 
               {submitStatus === 'error' && (
-                 <p className="text-sm text-destructive">Error: {errorMessage}</p>
+                <p role="alert" className="text-sm text-destructive">
+                  {errorMessage} You can also{" "}
+                  <a href={mailLink(profile.email, formData)} className="font-medium underline underline-offset-4">
+                    email me at {profile.email}
+                  </a>
+                  .
+                </p>
               )}
 
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || tooLong > 0}
                 className="btn btn-primary w-full flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (

@@ -1,4 +1,4 @@
-import postgres from "postgres"
+import { database } from "./database"
 import type { Mode } from "./game/config"
 import { type Boards, TOP, type TopScore } from "./game/leaderboard"
 
@@ -11,15 +11,7 @@ interface Saved extends TopScore {
   mode: Mode
 }
 
-const shared = globalThis as { scoreDb?: postgres.Sql; scoreMemory?: Saved[] }
-
-/** null when scores can only be kept in memory. On the live site that would lose them, so there it's an error. */
-function database() {
-  const url = process.env.DATABASE_URL
-  if (!url && process.env.VERCEL) throw new Error("DATABASE_URL isn't set")
-  // Without prepared statements, it also works through a connection pooler.
-  return url ? (shared.scoreDb ??= postgres(url, { max: 2, idle_timeout: 20, connect_timeout: 8, prepare: false })) : null
-}
+const shared = globalThis as { scoreMemory?: Saved[] }
 
 const board = (rows: Saved[], mode: Mode, id: string | null): TopScore[] =>
   rows
