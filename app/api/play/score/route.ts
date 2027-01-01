@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache"
 import { NextResponse } from "next/server"
 import { initialsFrom, replay } from "@/lib/game/leaderboard"
 import { isBot, tooMany } from "@/lib/people"
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
     if (!run || run.score <= 0) return no("That run doesn't add up.", 400)
 
     await saveScore({ id: ticket.id, mode: ticket.mode, initials, score: run.score, touchdowns: run.touchdowns })
+    revalidateTag("scores")
     return NextResponse.json(await topScores(ticket.id))
   } catch (error) {
     console.error("Couldn't save a score:", error)

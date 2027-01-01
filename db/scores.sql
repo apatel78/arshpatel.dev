@@ -1,4 +1,4 @@
--- The only table the site uses: the football game's top scores. Run it once on a new database.
+-- The football game's top scores. Run it once on a new database.
 CREATE TABLE IF NOT EXISTS scores (
   id          uuid        PRIMARY KEY, -- the run it came from, so one run can't be saved twice
   mode        text        NOT NULL CHECK (mode IN ('easy', 'hard')),

@@ -8,6 +8,8 @@ import { saveScore, topScores } from "../scores"
 import { tooMany } from "../people"
 import { POST as postScore } from "../../app/api/play/score/route"
 
+vi.mock("next/cache", () => ({ revalidateTag: () => {} }))
+
 /** A whole run the way the game plays it, and what the browser would send. */
 function playRun(seed: number) {
   const random = dice(seed)
@@ -15,7 +17,7 @@ function playRun(seed: number) {
   let run = newRun()
   let real = 0
   while (!run.over) {
-    for (let time = 0; time < 1 + random() * 4; time += 1 / 60) run = tick(run, 1 / 60)
+    for (let time = 0; time < 4.1 + random() * 2; time += 1 / 60) run = tick(run, 1 / 60)
     const yards = Math.round(random() * 40) - 5
     const outcomes: PlayOutcome[] = [
       { kind: "complete", yards, after: Math.max(0, yards - 10) }, { kind: "run", yards }, { kind: "run", yards, by: "back" },
@@ -24,7 +26,7 @@ function playRun(seed: number) {
     const outcome = outcomes[Math.floor(random() * outcomes.length)]
     plays.push({ left: run.secondsLeft, outcome })
     run = applyPlay(run, outcome)
-    real += 6
+    real += 11
   }
   return { run, plays, real }
 }
@@ -48,6 +50,21 @@ describe("playing a run back", () => {
       expect(replay(bad, 9999)).toBeNull()
     }
   })
+})
+
+it("turns away runs made of plays nobody could make", () => {
+  /** A run of one big play after another, each taking this many seconds. */
+  const fake = (outcome: PlayOutcome, seconds: number) => {
+    const plays: Played[] = []
+    for (let run = newRun(); !run.over; run = applyPlay({ ...run, secondsLeft: plays.at(-1)!.left }, outcome)) plays.push({ left: Math.max(0, run.secondsLeft - seconds), outcome })
+    return plays
+  }
+  const bomb: PlayOutcome = { kind: "complete", yards: 75 }
+  expect(replay(fake(bomb, 1), 9999)).toBeNull() // too quick
+  expect(replay(fake({ kind: "run", yards: 75, by: "back" }, 3), 9999)).toBeNull()
+  expect(replay(fake({ ...bomb, after: 75 }, 0.5), 9999)).toBeNull() // too many points
+  expect(replay(fake({ ...bomb, after: 75 }, 5), 120)).toBeNull() // the runs after the catch need time too
+  expect(replay(fake({ kind: "complete", yards: 12, after: 4 }, 2), 9999)).not.toBeNull()
 })
 
 describe("getting on the board", () => {
