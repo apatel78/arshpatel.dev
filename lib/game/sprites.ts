@@ -158,12 +158,10 @@ export function makeSheet(palette: Palette, detailed = false): Sheet {
 /** Which running frame to show after t seconds. */
 export const runFrame = (t: number): 1 | 2 => (Math.floor(t * 8) % 2 ? 1 : 2)
 
-/**
- * A bouncy arcade stride: step, hop, step, hop. speed is yards a second, and
- * offset keeps players from running in step with each other. lift is in yards.
- */
-export function stride(t: number, speed: number, offset = 0): { frame: 0 | 1 | 2; lift: number } {
-  if (speed < 0.8) return { frame: 0, lift: 0 }
-  const beat = Math.floor(t * (speed > 3.5 ? 14 : 9) + offset * 1.7) % 4
-  return { frame: ([1, 0, 2, 0] as const)[beat], lift: beat % 2 ? 0.12 : 0 }
+/** Steps a second at this speed in yards a second, so feet match the ground they cover. */
+export const stepsAt = (speed: number) => (speed < 0.8 ? 0 : Math.max(5, Math.min(15, speed / 0.45)))
+
+/** A bouncy arcade stride: step, hop, step, hop. steps is how many they've taken, and lift is in yards. */
+export function stride(steps: number): { frame: 0 | 1 | 2; lift: number } {
+  return { frame: ([1, 0, 2, 0] as const)[Math.floor(steps) % 4], lift: 0.12 * Math.sin(((steps - 0.5) * Math.PI) / 2) ** 2 }
 }

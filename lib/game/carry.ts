@@ -1,4 +1,4 @@
-import { FIELD, READ } from "./config"
+import { BREAKAWAY, FIELD, READ } from "./config"
 import type { Point } from "./throw"
 
 // Someone runs with the ball. Defenders stay with whoever they were covering
@@ -22,6 +22,7 @@ export interface CarryStyle {
   spin: { lasts: number; speed: number; reach?: number; dazed: number; recharge: number; tires: number }
   slide?: number // yards a second a runner slides along a lineman, toward the open gap
   falls?: number // seconds of running they still gain while going down
+  lunge?: number // and how many count only when they carry the runner over the goal line
   grace?: { lasts: number; room: number; shoved: number } // seconds at the start when nobody can tackle, how far off the runner keeps them, and how long the ones held off stumble afterwards
   cut?: { near: number; sharp: number; dazed: number; recharge: number; burst: number; lasts: number } // a sudden turn makes one defender ahead, this near and coming in, miss a step, and the runner is this many times faster for a moment
   whiff?: { near: number; behind: number; early: number; soon: number; recharge: number; lasts: number; speed: number } // a move with nobody that near, or behind that near: how many times longer the next one takes, or only soon times when someone is within early yards, and how long and how much it slows the runner
@@ -89,6 +90,7 @@ export interface Carry {
   slowed: number // seconds left of having wasted a move
   early: boolean // whether that was only pressed too soon, with someone on the way
   burst: number // and of the speed from a sharp turn that worked
+  clear: number // seconds with nobody left to beat
   end: null | "tackled" | "out" | "score"
 }
 
@@ -130,6 +132,7 @@ export function startCarry(style: CarryStyle, { runner, defenders, rushers, bloc
     slowed: 0,
     early: false,
     burst: 0,
+    clear: 0,
     end: null,
   }
 }
@@ -405,14 +408,19 @@ export function stepCarry(run: Carry, steer: Point, covering: Point[], goal: num
     defenders = defenders.map((body, i) => (grabs(body, i) || near(body) ? { ...body, ...shaken } : body))
     rushers = rushers.map((body, i) => (lineGrabs(body, i) ? { ...body, ...shaken } : body))
   }
+  // A spin that knocks someone over wasn't wasted after all.
+  const paidOff = spinning && [...defenders, ...rushers].some((body, i) => body.down && !(i < defenders.length ? run.defenders[i] : run.rushers[i - defenders.length]).down)
   // Anyone knocked over has certainly noticed.
   const notice = run.notice.map((at, i) => (defenders[i].down ? 0 : at))
   // A move always finishes before anyone makes the tackle, so pressing it is never for nothing.
   const caught = !move && (defenders.some(grabs) || rushers.some(lineGrabs))
   const out = Math.abs(runner.x) >= FIELD.halfWidth || runner.z <= goal - FIELD.length - FIELD.endZone // or out the back of our own end zone
   // Going down over the goal line counts.
-  const end = runner.z + (caught ? Math.max(0, runner.vz) * (style.falls ?? 0) : 0) >= goal ? "score" : out ? "out" : caught ? "tackled" : null
-  return { ...run, elapsed, tired, notice, runner, seen, defenders, rushers, blockers, move, recharge: Math.max(0, run.recharge - seconds), cutIn, slowed: Math.max(0, run.slowed - seconds), burst, end }
+  const end = runner.z + (caught ? Math.max(0, runner.vz) * (style.falls ?? style.lunge ?? 0) : 0) >= goal ? "score" : out ? "out" : caught ? "tackled" : null
+  // Everyone still on their feet is behind, or too far to the side to matter.
+  const ahead = [...defenders, ...rushers].some((body) => !body.dazed && body.z > runner.z - 0.5)
+  const clear = ahead || runner.z < BREAKAWAY.from ? 0 : run.clear + seconds
+  return { ...run, clear, elapsed, tired, notice, runner, seen, defenders, rushers, blockers, move, recharge: Math.max(0, run.recharge - seconds), cutIn, slowed: paidOff ? 0 : Math.max(0, run.slowed - seconds), burst, end }
 }
 
 /** Who made the tackle: whoever is closest and on their feet. */
@@ -424,6 +432,12 @@ export function tacklerOf({ runner, end, defenders, rushers }: Carry): Body | nu
 
 /** Whether the tackle came from behind, where the runner couldn't see it. */
 export const fromBehind = (run: Carry) => (tacklerOf(run)?.z ?? Infinity) < run.runner.z - 0.3
+
+/** How many times faster a run goes by once nobody is left to beat. */
+export function breakawayOf({ clear, end }: Carry) {
+  const { after, full, times } = BREAKAWAY
+  return end ? 1 : 1 + (times - 1) * Math.min(1, Math.max(0, (clear - after) / (full - after)))
+}
 
 /** How ready the next juke or spin is, from 0 to 1. At 1 it always works. */
 export const readyFor = ({ recharge, wait }: Carry) => (recharge > 0 ? 1 - recharge / wait : 1)

@@ -1,4 +1,4 @@
-import { COVERAGE, type Mode, MODES } from "./config"
+import { COVERAGE, HANDOFF, type Mode, MODES } from "./config"
 import { DOUBLE_MOVES, type Receiver, receiverAt } from "./routes"
 import type { Point } from "./throw"
 
@@ -21,6 +21,8 @@ export interface Defense {
   press: boolean[] // which receivers are met at the line
   skill: number[] // seconds each defender takes to react to a cut
   mode: Mode
+  crowded?: boolean // they expect a run, so the linebacker and the safety come up, and wait to be sure it's a pass
+  shade?: number // the receiver the safety leans toward, because of what has been working
 }
 
 const man = (on: number): Job => ({ kind: "man", on })
@@ -86,9 +88,18 @@ function lineUpDefense(defense: Defense, receivers: Receiver[]): Body[] {
     else at = { x: job.at.x * spread, z: i === 4 ? 13 : 5 }
     // The slot corner drops back early when there are two deep.
     if (i === 1 && job.kind === "zone" && job.deep) at = { x: job.at.x * spread, z: 12 }
+    if (i === 4 && job.kind === "zone" && defense.shade !== undefined) {
+      const { x } = receiverAt(receivers[defense.shade], 0)
+      // With two deep, he only leans toward his own side.
+      if (!job.at.x || job.at.x * x > 0) at.x += (x - at.x) * COVERAGE.shade
+    }
+    if (defense.crowded && i >= 3 && job.kind !== "rush") at = crowd(at, i)
     return { ...at, vx: 0, vz: 0 }
   })
 }
+
+/** Where the linebacker and the safety stand when they expect a run. */
+export const crowd = ({ x, z }: Point, i: number): Point => ({ x: x * 0.7, z: z * HANDOFF.crowd[i === 3 ? "linebacker" : "safety"] })
 
 /** Runs toward a spot, matching pace with whatever is there, within what legs can do. */
 function run(body: Body, goal: Point, pace: { x: number; z: number }, top: number): Body {
@@ -121,6 +132,9 @@ function step(defense: Defense, receivers: Receiver[], bodies: Body[], now: numb
     const job = defense.jobs[i]
     if (job.kind === "rush") return run(body, { x: 0.8, z: -3.6 }, { x: 0, z: 0 }, 3.4)
 
+    // They were waiting for a run.
+    if (defense.crowded && i >= 3 && now < COVERAGE.bites) return { ...body, vx: 0, vz: 0 }
+
     if (job.kind === "man") {
       const bite = !job.help && DOUBLE_MOVES.has(receivers[job.on].route) ? COVERAGE.bite : 1
       const them = believed(receivers[job.on], now, defense.skill[i] * bite)
@@ -147,7 +161,7 @@ function step(defense: Defense, receivers: Receiver[], bodies: Body[], now: numb
       const them = believed(receiver, now, defense.skill[i])
       const soon = { x: them.x + them.pace.x * 0.5, z: them.z + them.pace.z * 0.5 }
       const deepest = job.deep && soon.z > home.z - 6 && Math.abs(soon.x - home.x) < reach
-      const distance = deepest ? 0 : gap(soon, home)
+      const distance = deepest ? -soon.z : gap(soon, home) // the deepest one first
       if (distance < closest) {
         closest = distance
         threat = them
@@ -157,7 +171,7 @@ function step(defense: Defense, receivers: Receiver[], bodies: Body[], now: numb
     const { x, z, pace } = threat as Point & { pace: Point }
     if (job.deep) {
       // Stay deeper than anyone in the zone.
-      return run(body, { x: clamp(x, home.x - reach, home.x + reach), z: Math.max(z + 1, home.z - 7) }, { x: pace.x * 0.8, z: Math.max(0, pace.z) }, top)
+      return run(body, { x: clamp(x, home.x - reach, home.x + reach), z: Math.max(z + COVERAGE.over, home.z - 7) }, { x: pace.x * 0.8, z: Math.max(0, pace.z) }, top)
     }
     // Short zones get between the receiver and the quarterback.
     const goal = { x: x * 0.96, z: z - 0.7 }

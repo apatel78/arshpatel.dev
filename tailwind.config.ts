@@ -65,6 +65,8 @@ const config: Config = {
     require("tailwindcss-animate"),
     // Touch screens: pointer-coarse:hidden
     plugin(({ addVariant }) => addVariant("pointer-coarse", "@media (pointer: coarse)")),
+    // Very large screens, where the game's text would look tiny: big:text-lg
+    plugin(({ addVariant }) => addVariant("big", "@media (min-width: 1920px) and (min-height: 900px)")),
   ],
 }
 

@@ -1,14 +1,14 @@
-import { type Carry, makeMove, type Move, stepCarry, yardsRun, yardsTo } from "./carry"
+import { breakawayOf, type Carry, makeMove, type Move, stepCarry, yardsRun, yardsTo } from "./carry"
 import { moving, receiversOn, startCatchRun } from "./catch-run"
 import { CATCH_RUN, FUMBLE, MODES, THROW } from "./config"
 import { defendersAt, isBlitz } from "./coverage"
 import type { PlayOutcome } from "./downs"
-import { type PassResult, settlePass } from "./pass"
+import { type PassResult, settlePass, type Spoiled } from "./pass"
 import { backAt, follow, guardAt, guardEdges, type Handoff, handoffAt, readingAt, type RunCall, runLineAt, stalkAt, startBackRun } from "./handoff"
 import { pocketAt, pocketSeconds } from "./pocket"
 import { dice } from "./rng"
 import { type Flight, type Plan, playersOnPass, receiverAt } from "./routes"
-import { startScramble } from "./scramble"
+import { startScramble, stepUp } from "./scramble"
 import { heading, steers } from "./steer"
 import { ballAt, hurryAt, type Point, throwTo } from "./throw"
 import { QB_DEPTH } from "./view"
@@ -32,7 +32,7 @@ export interface Lineup {
 /** A thrown ball, and what will come of it. */
 export interface Pass {
   flight: Flight
-  settled: { result: PassResult; at: number }
+  settled: { result: PassResult; at: number; spoiled?: Spoiled }
 }
 
 export interface Result {
@@ -73,6 +73,9 @@ export const canAct = ({ time, pass, carry, result, run }: LivePlay) => !run && 
 
 /** Whether the camera is behind someone running with the ball, instead of being the quarterback. */
 export const following = ({ carry, caught, run }: LivePlay) => Boolean(carry && (caught || run))
+
+/** How many times faster than real time the play goes. */
+export const hurriedBy = ({ carry, result }: LivePlay) => (carry && !result ? breakawayOf(carry) : 1)
 
 /** Where the running back is, before or without a handoff. */
 export function backOn({ plan, run, back }: LivePlay, time: number): Point | null {
@@ -215,7 +218,7 @@ export function stepPlay(last: LivePlay, steer: Point, seconds: number): LivePla
     return play.carry.end ? bringDown(play, { kind: "run", yards: yardsRun(play.carry, goal), by: "back" }) : play
   }
   if (play.carry) {
-    play.carry = stepCarry(play.carry, steer, defendersAt(plan.receivers, plan.defense, time), goal, seconds)
+    play.carry = stepCarry(play.carry, stepUp(play.carry, steer), defendersAt(plan.receivers, plan.defense, time), goal, seconds)
     return play.carry.end ? bringDown(play, { kind: "run", yards: yardsRun(play.carry, goal) }) : play
   }
   if (pass) {

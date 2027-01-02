@@ -21,7 +21,7 @@ export default function AboutMe() {
           </div>
           <div>
             <h1 className="text-3xl font-semibold tracking-tight mb-1">Arsh Patel</h1>
-            <p className="text-lg text-muted-foreground mb-5">Software Engineer</p>
+            <p className="text-lg text-muted-foreground mb-5">{profile.title} · {profile.focus}</p>
             <div className="mb-6">
               <ProfileLinks />
             </div>

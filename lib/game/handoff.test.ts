@@ -149,11 +149,11 @@ describe("what they remember", () => {
     for (let i = 0; i < 3; i++) ground = rememberHandoff(ground, { kind: "incomplete" })
     expect(expectsHandoff(ground, "hard")).toBe(false)
   })
-  it("pays double for the yards on a handoff, and keeps the passing streak", () => {
+  it("pays triple for the yards on a handoff, and keeps the passing streak", () => {
     const run = { ...newRun(), streak: 3 }
-    expect(applyPlay(run, back(6))).toEqual({ ...applyPlay(run, { kind: "run", yards: 6 }), score: 60 })
+    expect(applyPlay(run, back(6))).toEqual({ ...applyPlay(run, { kind: "run", yards: 6 }), score: 90 })
     expect(applyPlay(run, back(-3)).score).toBe(0)
-    expect(applyPlay(run, back(20)).score).toBe(300)
+    expect(applyPlay(run, back(20)).score).toBe(450)
     expect(applyPlay(run, back(6)).streak).toBe(3)
   })
 })

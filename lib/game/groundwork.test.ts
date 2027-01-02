@@ -159,19 +159,19 @@ describe("play calling", () => {
     expect(print(Array.from({ length: 200 }, (_, seed) => Array.from({ length: 45 }, (_, i) => playAt(seed * 4999, i))))).toBe("6525c3f8")
   })
   it("one defense drawn up from a seed", () => {
-    expect(print(FIRST.flatMap((_, play) => (["man", "blitz", "manHelp", "cover3", "cover2"] as const).map((call) => planPrint(setUp(play, call, play * 77 + 5, { spread: 0.68 })))))).toBe("f3775783")
+    expect(print(FIRST.flatMap((_, play) => (["man", "blitz", "manHelp", "cover3", "cover2"] as const).map((call) => planPrint(setUp(play, call, play * 77 + 5, { spread: 0.68 })))))).toBe("594a73c0")
   })
   const calls = (mode: Mode, watch: number[], spread: number, maxZ: number, plays = FIRST.map((_, i) => i)) =>
     plays.map((play) => callPlay(play, play * 7919 + 3, { mode, watch, spread, maxZ }))
   it("the defense picked for every play, in each mode", () => {
     const easy = calls("easy", [], 0.68, 84)
     const hard = calls("hard", [], 0.42, 84)
-    expect(easy.slice(0, 8).map((plan) => plan.defense.name)).toEqual(["Blitz", "Cover 3 zone", "Cover 4 zone", "Man", "Man", "Cover 2 zone", "Cover 3 zone", "Cover 6 zone"])
-    expect([easy, hard].map((plans) => print(plans.map(planPrint)))).toEqual(["08614396", "6039ea08"])
+    expect(easy.slice(0, 8).map((plan) => plan.defense.name)).toEqual(["Blitz", "Cover 6 zone", "Cover 4 zone", "Man", "Man", "Cover 3 zone", "Cover 3 zone", "Cover 6 zone"])
+    expect([easy, hard].map((plans) => print(plans.map(planPrint)))).toEqual(["f5ce1ce3", "c4d53e31"])
   }, 30_000)
   it("the defense picked near the goal line, and when they're watching someone", () => {
     const some = [0, 3, 6, 9, 12, 15, 18] // these are slower to pick
-    expect([calls("easy", [], 0.68, 14, some), calls("hard", [1], 0.68, 84, some), calls("hard", [2], 0.42, 30, some)].map((plans) => print(plans.map(planPrint)))).toEqual(["db4a0a66", "7ade33dc", "95249bff"])
+    expect([calls("easy", [], 0.68, 14, some), calls("hard", [1], 0.68, 84, some), calls("hard", [2], 0.42, 30, some)].map((plans) => print(plans.map(planPrint)))).toEqual(["96670c7d", "60712b3e", "6f4759aa"])
   }, 30_000)
 })
 
@@ -210,7 +210,7 @@ describe("passes", () => {
       '[{"kind":"incomplete","why":"out of bounds"},2]',
     ])
   })
-  // Each throw has its own rolls, as in the game. These numbers last changed when hard passing got a little harder.
+  // Each throw has its own rolls, as in the game. These numbers last changed when deep zones, the corner and the flat were fixed.
   it("every play, receiver and kind of throw, with fixed rolls", () => {
     const counts: Record<string, number> = {}
     const all: unknown[] = []
@@ -223,8 +223,8 @@ describe("passes", () => {
         all.push([name, result.kind === "complete" ? result.receiver : result.kind === "intercepted" ? result.defender : -1, at])
       }
     })
-    expect(counts).toEqual({ intercepted: 92, "broken up": 269, complete: 106, underthrown: 13 })
-    expect(print(all)).toBe("8b7493f7")
+    expect(counts).toEqual({ intercepted: 98, "broken up": 275, complete: 93, underthrown: 14 })
+    expect(print(all)).toBe("73b192d7")
   })
   it("a ball thrown past a defender is stolen, tipped or gets through, in that order", () => {
     // The first throw found with someone in the way
@@ -238,10 +238,10 @@ describe("passes", () => {
       return `${JSON.stringify(result satisfies PassResult)} at ${at.toFixed(2)}`
     }
     expect([settle(0.24), settle(0.26), settle(0.94), settle(0.96, 0, 0), settle(0.96, 0.999, 0.999)]).toEqual([
-      '{"kind":"intercepted","defender":1} at 0.62',
-      '{"kind":"incomplete","why":"broken up"} at 0.62',
-      '{"kind":"incomplete","why":"broken up"} at 0.62',
-      '{"kind":"intercepted","defender":0} at 0.68',
+      '{"kind":"intercepted","defender":1} at 0.60',
+      '{"kind":"incomplete","why":"broken up"} at 0.60',
+      '{"kind":"incomplete","why":"broken up"} at 0.60',
+      '{"kind":"complete","receiver":0,"dive":false} at 0.68',
       '{"kind":"incomplete","why":"broken up"} at 0.68',
     ])
   })
@@ -311,7 +311,7 @@ describe("running with the ball", () => {
     ]).toEqual([
       "tackled at 1.205, -0.982 after 0.750 s, -1 yards, 2bc082fc",
       "tackled at -3.058, -1.098 after 1.017 s, -1 yards, 5842065b",
-      "tackled at -1.372, -2.203 after 0.617 s, -2 yards, 6d5b8353",
+      "tackled at -1.372, -2.203 after 0.617 s, -2 yards, cddb2d8b",
       "score at 6.876, 3.102 after 1.917 s, 3 yards, d0108e45",
       "tackled at 4.363, -1.622 after 1.200 s, -2 yards, 7ff55563",
     ])
@@ -330,6 +330,6 @@ describe("running with the ball", () => {
       ends[how] = (ends[how] ?? 0) + 1
       return result
     })
-    expect([ends, print(all)]).toEqual([{ tackled: 142, score: 6, out: 2 }, "8582c02e"])
+    expect([ends, print(all)]).toEqual([{ tackled: 140, score: 8, out: 2 }, "4e8b0417"])
   })
 })

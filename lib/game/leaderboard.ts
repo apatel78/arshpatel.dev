@@ -4,6 +4,8 @@ import { applyPlay, newRun, type Run } from "./drive"
 
 // The leaderboard's rules. The browser sends what happened on each play, never a score:
 // the server plays it back through the same rules as the game and works the score out itself.
+// These are checks that a run is believable, not proof that it was played: someone could still make one up.
+// Proving it would take replaying every key press from a seed the server picked.
 
 /** One play of a run: the clock when it ended, and how it went. */
 export interface Played {

@@ -28,6 +28,7 @@ export interface Project {
 export const profile = {
   name: "Arsh Patel",
   title: "Software Engineer",
+  focus: "C++ and full stack",
   siteUrl: "https://www.arshpatel.dev",
   description: "Arsh Patel is a software engineer working in C++ and full-stack web development.",
   github: "https://github.com/apatel78",
@@ -120,6 +121,46 @@ export const provenSkills = skillGroups.map(({ category, skills }) => ({ categor
 
 export const featuredProjects: Project[] = [
   {
+    slug: "zf",
+    art: "/play/zf.png",
+    name: "Vehicle communication software at ZF",
+    kind: "Work",
+    dates: "2021 - 2026",
+    summary:
+      "Real-time C++ for safety-critical vehicle software, plus the web platform and test automation engineers used to ship it.",
+    stack: ["C++", "Python", "React", "Node.js", "GraphQL", "PostgreSQL", "AWS", "Kubernetes"],
+    links: [{ label: "Resume", href: "/Resume_ArshPatel.pdf" }],
+    caseStudy: {
+      problem:
+        "Software modules in a vehicle constantly trade data, some of it every millisecond. If a message arrives late, damaged or not at all, the software has to notice and respond safely.",
+      role: "I owned the core communication codebase as a software engineer, after two co-op terms on the test and release tools. Details here are kept general because the work is proprietary.",
+      decisions: [
+        {
+          title: "Fast, without extra copies",
+          body: "The core module is low-latency, event-driven C++ that keeps data in sync between decoupled software modules. It uses zero-copy serialization, so messages aren't duplicated on their way through, and it had to meet strict safety standards.",
+        },
+        {
+          title: "Never trust a message",
+          body: "Messages arrive on many concurrent, high-throughput streams. Checksums catch damaged data, sequence counters catch missing or repeated messages, and timeouts catch data that has gone stale. Channels ran on cycles from 1 to 500 ms.",
+        },
+        {
+          title: "One platform for repetitive work",
+          body: "I built a full-stack platform that reads source and customer files, turns them into structured data and generates configuration and code. It saves 5,000 engineering hours a year across two teams.",
+        },
+        {
+          title: "Testing without hardware",
+          body: "As a co-op, I built an event-driven Python pipeline that ran Software-in-the-Loop (SiL) tests on virtual versions of the vehicle's control units (ECUs), overnight, for new Git commits. It used AWS Lambda and SQS, and cut debugging cycles by 50%.",
+        },
+        {
+          title: "Tests that write themselves",
+          body: "I built a test automation framework that generates tests automatically. It was used to eliminate regression defects across 9 engineering teams.",
+        },
+      ],
+      result:
+        "Alongside those savings, automated release workflows cut software release timelines by 20%, and a code review tool cut preparation time by 50%.",
+    },
+  },
+  {
     slug: "lumaurel",
     name: "Lumaurel",
     kind: "Personal project",
@@ -203,39 +244,46 @@ export const featuredProjects: Project[] = [
     },
   },
   {
-    slug: "zf",
-    art: "/play/zf.png",
-    name: "Vehicle communication software at ZF",
-    kind: "Work",
-    dates: "2021 - 2026",
+    slug: "fourth-and-arsh",
+    art: "/play/football.png",
+    name: "Fourth & Arsh, the game on this site",
+    kind: "Personal project",
+    dates: "Dec 2026 - Present",
     summary:
-      "Real-time C++ for safety-critical vehicle software, plus the web platform and test automation engineers used to ship it.",
-    stack: ["C++", "Python", "React", "Node.js", "GraphQL", "PostgreSQL", "AWS", "Kubernetes"],
-    links: [{ label: "Resume", href: "/Resume_ArshPatel.pdf" }],
+      "A first-person football game and a pixel town that run in the browser, with their own rules, defense and drawing, and no game engine.",
+    stack: ["TypeScript", "React", "Next.js", "Canvas", "Web Audio", "PostgreSQL", "Vitest"],
+    links: [
+      { label: "Play", href: "/play" },
+      { label: "Code", href: "https://github.com/apatel78/arshpatel.dev" },
+    ],
     caseStudy: {
       problem:
-        "Software modules in a vehicle constantly trade data, some of it every millisecond. If a message arrives late, damaged or not at all, the software has to notice and respond safely.",
-      role: "I owned the core communication codebase as a software engineer, after two co-op terms on the test and release tools. Details here are kept general because the work is proprietary.",
+        "I wanted a portfolio people would remember, so I put a football game in it. The hard part is being fair: when a throw fails, there should have been a better one, and the player should be able to see why.",
+      role: "I decide how it plays and looks, and tune it by playing it and running it through simulated players.",
       decisions: [
         {
-          title: "Never trust a message",
-          body: "Checksums catch damaged data, sequence counters catch missing or repeated messages, and timeouts catch data that has gone stale. Channels ran on cycles from 1 to 500 ms.",
+          title: "The rules don't know about the screen",
+          body: "Routes, coverage, passing, running and scoring are plain functions that know nothing about drawing or React. Tests and simulated players use the same rules as the game, and play thousands of downs to check that the difficulty is right.",
         },
         {
-          title: "One platform for repetitive work",
-          body: "I built a full-stack platform that reads source and customer files, turns them into structured data and generates configuration and code. It saves 5,000 engineering hours a year across two teams.",
+          title: "A fair defense, without a pause",
+          body: "Before each snap the game draws up as many as 48 defenses, and keeps the first one that leaves someone open without leaving everyone open. That search is a generator that gets about 2 ms of each frame, so picking a play doesn't freeze the picture.",
         },
         {
-          title: "Testing without hardware",
-          body: "As a co-op, I built a pipeline that ran virtual versions of the vehicle's control units overnight for new Git commits. It cut debugging cycles by 50%.",
+          title: "The same luck every time",
+          body: "Each play has its own seeded random numbers. The same play with the same throw always turns out the same way, so a bug can be repeated and a balance change can be measured.",
         },
         {
-          title: "Tests that write themselves",
-          body: "I built a test automation framework that generates tests automatically. It was used to eliminate regression defects across 9 engineering teams.",
+          title: "A defense that learns",
+          body: "On Hard, the defense remembers which throws and runs have been working in this game. It takes those away, leans its safety toward your favorite receiver and crowds the line, which leaves more room for a pass. It forgets everything at the next kickoff.",
+        },
+        {
+          title: "Scores the server works out",
+          body: "The browser never sends a score. It sends what happened on each play with a signed ticket, and the server adds it up with the game's own rules and turns away anything too fast to be real. That stops simple cheating, but not someone who invents a believable game. Replaying every key press would.",
         },
       ],
       result:
-        "Alongside those savings, automated release workflows cut software release timelines by 20%, and a code review tool cut preparation time by 50%.",
+        "It runs on laptops and phones with the keyboard, the mouse or touch, and has a leaderboard for each difficulty. More than 200 tests cover the rules, the balance, the leaderboard and the contact form.",
     },
   },
 ]

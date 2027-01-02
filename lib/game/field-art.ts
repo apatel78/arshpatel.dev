@@ -254,6 +254,10 @@ export function paintGrass(data: Uint8ClampedArray, view: View, { ballOn, toGo }
     const markReach = Math.max(tall, 0.45) / 2
     const mark = Math.min(1, Math.min(1, (0.45 * 1.6) / tall) * 1.5)
     const border = FIELD.halfWidth + Math.max(0.6, wide)
+    // A tuft is several pixels wide up close, so its shade is kept until the next one.
+    let tuftX = NaN
+    let tuftZ = NaN
+    let shade = 0
     for (let px = 0; px < width; px++, at += 4) {
       const side = (px + 0.5 - width / 2) * wide
       const x = view.x + side * cos + depth * sin
@@ -286,9 +290,16 @@ export function paintGrass(data: Uint8ClampedArray, view: View, { ballOn, toGo }
       // Tufts of grass up close, and a floodlit middle that falls off toward the stands
       let light = 1.06 - Math.min(0.2, edge * 0.006)
       if (wide < 0.09) {
-        const tuft = Math.sin(Math.floor(x * 9) * 12.9898 + Math.floor(yard * 5) * 78.233) * 43758.5453
-        const n = tuft - Math.floor(tuft)
-        light += n > 0.88 ? 0.06 : n < 0.12 ? -0.06 : 0
+        const atX = Math.floor(x * 9)
+        const atZ = Math.floor(yard * 5)
+        if (atX !== tuftX || atZ !== tuftZ) {
+          tuftX = atX
+          tuftZ = atZ
+          const tuft = Math.sin(atX * 12.9898 + atZ * 78.233) * 43758.5453
+          const n = tuft - Math.floor(tuft)
+          shade = n > 0.88 ? 0.06 : n < 0.12 ? -0.06 : 0
+        }
+        light += shade
       }
       data[at] = (color[0] + (paint[0] - color[0]) * blend) * light
       data[at + 1] = (color[1] + (paint[1] - color[1]) * blend) * light
@@ -475,8 +486,8 @@ export function drawDust(ctx: Ctx, view: View, { x, z }: Point, side: number, sh
   }
 }
 
-/** A red arrow at the edge of the screen, pointing at someone past it. share is 0 to 1, for how close they are. */
-export function drawArrow(ctx: Ctx, x: number, y: number, way: "left" | "right" | "down", share: number) {
+/** A red arrow at the edge of the screen, pointing at someone past it. share is 0 to 1, for how close they are, and near is whether a juke or a spin could beat them. */
+export function drawArrow(ctx: Ctx, x: number, y: number, way: "left" | "right" | "down", share: number, near = false) {
   const size = 5 + Math.round(share * 5)
   const row = (at: number, half: number) => {
     const along = way === "left" || way === "down" ? -at : at
@@ -485,7 +496,7 @@ export function drawArrow(ctx: Ctx, x: number, y: number, way: "left" | "right" 
   }
   ctx.fillStyle = "#0d1020"
   for (let i = -2; i <= size + 2; i++) row(i, Math.min(size, size - i) + 2)
-  ctx.fillStyle = share > 0.6 ? "#ff4d5e" : "#ff9aa3"
+  ctx.fillStyle = near ? "#ff4d5e" : "#ff9aa3"
   for (let i = 0; i <= size; i++) row(i, size - i)
 }
 
@@ -555,10 +566,10 @@ export function drawBubble(
 }
 
 /** The quarterback's own hands. pull is 0 to 1, for how far back the throw is drawn. */
-export function drawHands(ctx: Ctx, view: View, pull: number, aim: number, holding: boolean, bob: number) {
+export function drawHands(ctx: Ctx, view: View, pull: number, aim: number, holding: boolean, bob: number, slide = 0) {
   const unit = handUnit(view)
   const spot = handSpot(view, pull, aim)
-  const x = Math.round(spot.x)
+  const x = Math.round(spot.x + slide)
   const y = Math.round(spot.y + bob)
   const block = (color: string, bx: number, by: number, w: number, h: number) => {
     ctx.fillStyle = color
@@ -591,5 +602,28 @@ export function drawHands(ctx: Ctx, view: View, pull: number, aim: number, holdi
     block("#1d8aa8", at(-8, 1), 7 + drop, 1, 8)
     block("#0c4a5e", at(-4, 1), 7 + drop, 1, 8)
     block("#00c9ae", at(-8, 5), 9 + drop, 5, 1)
+  }
+}
+
+/** A tackler's arms, reaching around from behind and closing. share is how far closed they are, from 0 to 1. */
+export function drawArms(ctx: Ctx, view: View, share: number) {
+  const unit = handUnit(view)
+  const reach = Math.round(view.width * 0.5 - (view.width * 0.5 - unit * 9) * share) // from the middle to each hand
+  const y = Math.round(view.height * 0.66)
+  const long = Math.round(view.width * 0.5)
+  for (const side of [-1, 1]) {
+    const block = (color: string, from: number, down: number, w: number, h: number) => {
+      ctx.fillStyle = color
+      const left = Math.round(view.width / 2 + side * (reach + from * unit))
+      ctx.fillRect(side < 0 ? left - w * unit : left, y + Math.round((down + (side < 0 ? 0 : 2.5)) * unit), w * unit, h * unit)
+    }
+    const arm = Math.ceil(long / unit)
+    block("#0d1020", -1, -1, arm, 8)
+    block("#8a1f44", 5, 0, arm, 6)
+    block("#e0245e", 5, 0, arm, 2)
+    block("#f4f4f4", 4, 0, 1, 6)
+    block("#a9683f", 0, 0, 4, 6)
+    block("#c98a62", 0, 0, 4, 1)
+    for (const finger of [1, 3]) block("#8a5130", 0, finger + 0.5, 2, 0.5)
   }
 }

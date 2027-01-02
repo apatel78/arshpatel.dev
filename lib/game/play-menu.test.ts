@@ -22,6 +22,25 @@ describe("picking a play", () => {
     expect(callName(long[0])).toMatch(/^Draw/)
   })
 
+  it("offers a short throw on third and medium, and no run on a long last down", () => {
+    expect(types(0, at(3, 5))).toEqual(["run", "short", "medium"])
+    expect(types(0, at(4, 12))).toEqual(["short", "medium", "deep"])
+    expect(callName(choicesFor(7, 0, at(2, 20))[0])).toMatch(/^Draw/)
+  })
+
+  it("always has a run up the middle close to the goal line, and never an inside run for a yard", () => {
+    for (let count = 0; count < 20; count++) {
+      expect(callName(choicesFor(7, count, at(1, 3, 97))[0])).toMatch(/^(Dive|Power)/)
+      expect(callName(choicesFor(7, count, at(3, 1))[0])).toMatch(/^(Dive|Power)/)
+    }
+  })
+
+  it("stops offering runs when time is short, unless one could score", () => {
+    const late = (downs: Downs) => choicesFor(7, 0, downs, 15).map(callType)
+    expect(late(at(1, 10))).toEqual(["short", "medium", "deep"])
+    expect(late(at(1, 8, 92))).toContain("run")
+  })
+
   it("never offers the same play twice at once, and always the same three for the same moment", () => {
     for (let seed = 0; seed < 40; seed++)
       for (let count = 0; count < 30; count++)
