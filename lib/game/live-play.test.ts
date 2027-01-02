@@ -33,7 +33,7 @@ describe("a juke or a spin", () => {
     }
   })
   it("runs all the way when it fails, and then the closest defender makes the tackle", () => {
-    for (const style of [SCRAMBLE, { ...CATCH_RUN, chaseTired: undefined }, { ...BACK, chaseTired: undefined }]) for (const kind of ["juke", "spin"] as const) for (const side of [-1, 1]) for (const [x, z] of [[0, 2], [1.5, 1], [-1.5, 1], [0.5, -1.5], [1.5, 1.8]]) {
+    for (const style of [SCRAMBLE, { ...CATCH_RUN, chaseTired: undefined }, { ...BACK, chaseTired: undefined }]) for (const kind of ["juke", "spin"] as const) for (const side of [-1, 1]) for (const [x, z] of [[0, 2], [1.5, 1], [-1.5, 1], [0.5, -1.5], [1.5, 1.4]]) {
       const facing = { ...startCarry(style, { runner: { x: 0, z: 0, vz: 5 }, defenders: [{ x, z }, { x: 15, z: 20 }], rushers: [], blockers: [], notice: [0, 0], shed: [], speed: 6 }), elapsed: 1 }
       let run = makeMove(facing, kind, side, true)
       expect(run.reader).toBe(0)
@@ -146,7 +146,7 @@ describe("a live play", () => {
   })
   it("waits for the ball to come down before the result", () => {
     // The first play where that throw is good
-    const thrown = Array.from({ length: 20 }, (_, seed) => throwBall(until(lineUp(seed), 1.2), 0, false)).find(({ pass }) => pass!.settled.result.kind === "complete")!
+    const thrown = Array.from({ length: 20 }, (_, seed) => throwBall(until(lineUp(seed), 1.2), 0, false)).find((play) => until(play, play.pass!.flight.thrownAt + play.pass!.settled.at + 0.05).caught)!
     const { flight, settled } = thrown.pass!
     expect(until(thrown, flight.thrownAt + settled.at - 0.05).result).toBeNull()
     const { kind } = settled.result

@@ -43,8 +43,12 @@ export default function World() {
               play("door")
               setPlaying(false)
             }}
+            onMeet={() => {
+              play("door")
+              setPlaying(false)
+              setOpen("house")
+            }}
           />
-          <SoundButton className="absolute bottom-3 left-[5.75rem] sm:left-24" />
         </>
       ) : (
         <>
@@ -56,7 +60,7 @@ export default function World() {
             <div className="flex gap-2">
               <SoundButton className="" />
               <button type="button" onClick={() => setOpen("menu")} className={cornerButton}>
-                Places
+                Find my work
               </button>
             </div>
           </div>

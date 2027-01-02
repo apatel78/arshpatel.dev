@@ -10,7 +10,7 @@ export default function PlayBanner() {
       className="panel mx-auto mt-8 max-w-3xl overflow-hidden"
     >
       {/* The Play button below goes to the same place, so this isn't a second stop for the keyboard. */}
-      <Link href="/play" tabIndex={-1} aria-hidden className="block overflow-hidden">
+      <Link href="/play" prefetch={false} tabIndex={-1} aria-hidden className="block overflow-hidden">
         <Image
           src="/play/town.png"
           alt=""
@@ -25,10 +25,10 @@ export default function PlayBanner() {
         <div>
           <p className="font-pixel text-xs leading-relaxed">Walk around my world</p>
           <p className="mt-1.5 text-sm text-muted-foreground">Visit my projects, or play football in the stadium.</p>
-          <p className="mt-1.5 text-xs text-muted-foreground">{pixelStyle.long}</p>
+          <p className="mt-1.5 text-xs text-muted-foreground">{pixelStyle.long}{" "}<Link href="/projects/fourth-and-arsh" className="text-primary underline underline-offset-4">How it works</Link></p>
         </div>
         <div className="flex shrink-0 flex-wrap justify-center gap-3">
-          <Link href="/play" className="btn btn-primary !px-6">
+          <Link href="/play" prefetch={false} className="btn btn-primary !px-6">
             Play
           </Link>
           <a href="#work" className="btn">

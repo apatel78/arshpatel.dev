@@ -29,7 +29,7 @@ export const PLACES: Place[] = [
   { id: "workshop", x: 24, y: 16, width: 6, height: 4, sign: "WORKSHOP", name: "Workshop: smaller projects", action: "See smaller projects" },
 ]
 
-export const START: Tile = { x: 16, y: 11 }
+export const START: Tile = { x: 16, y: 13 } // with both the way to the stadium and Arsh's house in view
 export const COACH: Tile = { x: 18.5, y: 10.5 }
 export const POND = { x: 3, y: 22, width: 5, height: 2 }
 export const PLAYER = { speed: 6, radius: 0.3, reach: 1.3 }

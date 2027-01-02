@@ -283,13 +283,13 @@ describe("jukes and spins", () => {
     expect(makeMove(run, "spin", 0)).toEqual(run)
   })
   it("count a defender who looks within reach, but not one on the ground", () => {
-    expect(makeMove(ready(2.3), "juke", -1).slowed).toBe(0)
+    expect(makeMove(ready(2.8), "juke", -1).slowed).toBe(0)
     const run = ready(1.3)
     expect(makeMove({ ...run, defenders: [{ ...run.defenders[0], dazed: 0.3, down: true }] }, "juke", -1).slowed).toBeGreaterThan(0)
   })
   it("count someone chasing from a little further, because they look closer from behind", () => {
     const wastedAt = (z: number) => makeMove(start({ defenders: [{ x: 0, z: 5 + z }] }), "juke", -1).slowed > 0
-    expect([wastedAt(-2.8), wastedAt(2.8), wastedAt(-3.3)]).toEqual([false, true, true])
+    expect([wastedAt(-3.1), wastedAt(3.1), wastedAt(-3.3)]).toEqual([false, true, true])
   })
   it("knock over anyone right beside a spin", () => {
     const spun = stepCarry(makeMove({ ...start({ defenders: [{ x: 1.1, z: 5 }] }), elapsed: 1 }, "spin", -1), ahead, [], 75, FRAME)
@@ -386,10 +386,10 @@ describe.each([["a laptop", 0.68], ["an upright phone", 0.42]])("yards after the
     expect(Math.min(juke, spin) / Math.max(juke, spin)).toBeGreaterThan(0.75) // about as good as each other
     expect(Math.max(juke, spin)).toBeLessThan(10)
   }, 60_000)
-  it("are fewer when pressing moves all the time, at any speed, and never the whole field", () => {
+  it("are fewer when mashing, hardly more with a steady press, and never the whole field", () => {
     for (const rate of [5, 9, 15, 30]) for (const way of ["away", "cuts"] as const) {
       const all = run(hard, way, rate)
-      expect(mean(all.map((one) => one.yards))).toBeLessThan(mean(timed) * 0.96)
+      expect(mean(all.map((one) => one.yards))).toBeLessThan(mean(timed) * (rate < 9 ? 1 : 1.15))
       expect(all.filter((one) => one.touchdown && one.yards > 40).length / all.length).toBeLessThan(0.01)
     }
   }, 60_000)

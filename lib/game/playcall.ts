@@ -1,6 +1,6 @@
 import { COVERAGE, FAIR, type Mode, MODES } from "./config"
 import { CALLS, type CallName, callsIn, type Defense, defendersAt, type Family, isBlitz, MIX } from "./coverage"
-import { lookAt } from "./pass"
+import { isOpen } from "./pass"
 import { pocketSeconds } from "./pocket"
 import { dice } from "./rng"
 import { type Plan, PLAYS, playOf, receiverAt, startsOf } from "./routes"
@@ -11,10 +11,11 @@ export interface Setup {
   maxZ?: number // the back of the end zone
   mode?: Mode
   watch?: number[] // receivers to take away
+  crowded?: boolean // they expect a run
 }
 
 /** One defense against one play. */
-export function setUp(play: number, call: CallName, seed: number, { spread = 1, maxZ = Infinity, mode = "hard", watch = [] }: Setup = {}): Plan {
+export function setUp(play: number, call: CallName, seed: number, { spread = 1, maxZ = Infinity, mode = "hard", watch = [], crowded = false }: Setup = {}): Plan {
   const roll = dice(seed)
   const [best, worst] = COVERAGE.skill
   const called = playOf(play)
@@ -40,6 +41,8 @@ export function setUp(play: number, call: CallName, seed: number, { spread = 1, 
     jobs,
     press,
     mode,
+    ...(crowded && { crowded }),
+    ...(watch.length > 0 && { shade: watch[0] }),
     skill: jobs.map((_, i) => Math.max(0.08, best + (worst - best) * (watch.includes(i) ? 0 : roll()) + MODES[mode].react)),
   }
   return {
@@ -62,7 +65,7 @@ function opening(plan: Plan, receivers: number[]) {
   let times = 0
   for (let i = 0; i < 10; i++) {
     for (const touch of ["bullet", "lob"] as const) {
-      for (const receiver of receivers) if (lookAt(plan, throwTo(plan, receiver, moment(plan, i), touch)) === "open") times++
+      for (const receiver of receivers) if (isOpen(plan, throwTo(plan, receiver, moment(plan, i), touch))) times++
     }
   }
   return times
@@ -84,7 +87,7 @@ export function openness(plan: Plan) {
     const before = [...wins]
     for (const touch of ["bullet", "lob"] as const) {
       plan.receivers.forEach((_, receiver) => {
-        if (lookAt(plan, throwTo(plan, receiver, t, touch)) === "open") {
+        if (isOpen(plan, throwTo(plan, receiver, t, touch))) {
           now++
           wins[receiver]++
         }
@@ -118,12 +121,22 @@ export function familyFor(play: number, seed: number): Family {
   return roll < MIX.man + MIX.zone ? "zone" : "blitz"
 }
 
-/** Picks the defense for a play. The kind is decided first, so it stays as common as it should be. Then a few are drawn up, and the first fair one is used. */
-export function callPlay(play: number, seed: number, setup: Setup = {}): Plan {
+/** Picks the defense for a play. */
+export function callPlay(play: number, seed: number, setup?: Setup): Plan {
+  const tries = tryDefenses(play, seed, setup)
+  for (;;) {
+    const { done, value } = tries.next()
+    if (done) return value
+  }
+}
+
+/** The same in small steps, so it can be spread over several frames. The kind is decided first, so it stays as common as it should be. Then a few are drawn up, and the first fair one is used. */
+export function* tryDefenses(play: number, seed: number, setup: Setup = {}): Generator<undefined, Plan> {
   const roll = dice(seed * 31 + play)
-  const names = callsIn(familyFor(play, seed))
+  // Expecting a run, they leave one safety deep at most.
+  const names = setup.crowded ? (dice(seed * 59 + play)() < FAIR.crowded.man ? ["man" as const] : callsIn("blitz")) : callsIn(familyFor(play, seed))
   const first = names[Math.floor(roll() * names.length)]
-  const [low, high] = MODES[setup.mode ?? "hard"].share
+  const [low, high] = MODES[setup.mode ?? "hard"].share.map((share) => share + (setup.crowded ? FAIR.crowded.more : 0))
   let closest: { plan: Plan; off: number } | null = null
   const watch = setup.watch ?? []
   // Every route gets its turn to be the answer. Without this, the short ones nearly always are.
@@ -133,6 +146,7 @@ export function callPlay(play: number, seed: number, setup: Setup = {}): Plan {
   for (let i = 0; i < tries; i++) {
     // One call gets a good chance before the others like it, so none of them is rare.
     const call = i < tries * FAIR.sameCall ? first : names[Math.floor(roll() * names.length)]
+    if (i) yield
     const plan = setUp(play, call, Math.floor(roll() * 1e9), setup)
     // Whoever is being taken away comes first, and rules out most of them cheaply.
     if (closest && watch.length && opening(plan, watch) * 0.15 >= closest.off) continue

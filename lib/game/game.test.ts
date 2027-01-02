@@ -10,7 +10,7 @@ import { pocketAt, pocketSeconds } from "./pocket"
 import { startScramble } from "./scramble"
 import { makeMove, stepCarry, yardsRun } from "./carry"
 import { remember, type Caught, watched } from "./scout"
-import { pushRows, SPRITE, stride } from "./sprites"
+import { pushRows, SPRITE, stepsAt, stride } from "./sprites"
 import { type Flight, PLAYS, playersOnPass, receiverAt } from "./routes"
 import { ballAt, hurryAt, throwTo, type Touch } from "./throw"
 
@@ -310,7 +310,7 @@ describe("coverage", () => {
     expect(setUp(0, "blitz", 1).defense.mode).toBe("hard")
   })
   it("calls the same play for the same seed, and every kind of defense comes up", () => {
-    const calls = Array.from({ length: 60 }, (_, n) => callPlay(n, n, { spread: 0.6 }).defense)
+    const calls = Array.from({ length: 120 }, (_, n) => callPlay(n, n, { spread: 0.6 }).defense)
     expect(callPlay(3, 3, { spread: 0.6 }).defense.name).toBe(calls[3].name)
     expect(new Set(calls.map(({ name }) => name)).size).toBe(7)
     calls.forEach(({ family }, n) => expect(family).toBe(familyFor(n, n)))
@@ -445,10 +445,12 @@ describe("the pocket", () => {
 
 describe("how players move", () => {
   it("bounces from step to step while running, and stands still when stopped", () => {
-    const beats = [0, 1, 2, 3].map((i) => stride(i / 14 + 0.01, 6))
+    const beats = [0.5, 1.5, 2.5, 3.5].map(stride)
     expect(beats.map(({ frame }) => frame)).toEqual([1, 0, 2, 0])
-    expect(beats.map(({ lift }) => lift > 0)).toEqual([false, true, false, true])
-    expect(stride(3.3, 0)).toEqual({ frame: 0, lift: 0 })
+    expect(beats.map(({ lift }) => lift > 0.1)).toEqual([false, true, false, true])
+    // No jumps from one frame to the next, even at the fastest run
+    for (let steps = 0; steps < 8; steps += 0.25) expect(Math.abs(stride(steps + 0.25).lift - stride(steps).lift)).toBeLessThan(0.06)
+    expect([stepsAt(0), stepsAt(1), stepsAt(4.5), stepsAt(50)]).toEqual([0, 5, 10, 15])
   })
 
   it("keeps locked-up linemen shoving, and moving as a pair", () => {

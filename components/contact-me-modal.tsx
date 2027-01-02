@@ -102,6 +102,12 @@ export default function ContactMeModal({ onClose }: ContactMeModalProps) {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Or email me at{" "}
+                <a href={`mailto:${profile.email}`} className="font-medium text-primary underline underline-offset-4">
+                  {profile.email}
+                </a>
+              </p>
               <div aria-hidden="true" className="absolute -left-[9999px]">
                 <label htmlFor="extra">Leave this empty</label>
                 <input ref={extra} type="text" id="extra" name="extra" tabIndex={-1} autoComplete="off" />

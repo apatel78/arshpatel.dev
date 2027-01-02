@@ -27,6 +27,12 @@ const KEYS: Record<string, [number, number]> = {
   arrowright: [1, 0], d: [1, 0],
 }
 
+/** Words over a door. half is half as wide as the sign behind them. */
+const FLAGS: Partial<Record<Place["id"], { text: string; half: number; color: string }>> = {
+  stadium: { text: "PLAY", half: 22, color: "#e0245e" },
+  house: { text: "MEET ME", half: 33, color: "#12657f" },
+}
+
 const font = pixelFont.style.fontFamily
 
 interface Art {
@@ -181,19 +187,20 @@ export default function Town({ start = START, paused, onOpen }: TownProps) {
     things.sort((a, b) => a.y - b.y).forEach((thing) => thing.draw())
     drawAir(ctx, cam, breeze)
 
-    // A bouncing arrow over every door. The stadium's says PLAY.
+    // A bouncing arrow over every door, with words on the two that matter most.
     const bounce = Math.floor(time.current * 3) % 2
     for (const place of PLACES) {
       const door = doorOf(place)
       const x = Math.round(door.x * TILE) - cam.x
       const y = place.y * TILE + place.height * TILE - 34 + bounce - cam.y
-      if (place.id === "stadium") {
-        const top = y - 33
+      const flag = FLAGS[place.id]
+      if (flag) {
+        const top = y - (place.id === "stadium" ? 33 : 13)
         ctx.fillStyle = "#0d1020"
-        ctx.fillRect(x - 23, top - 5, 46, 18)
-        ctx.fillStyle = "#e0245e"
-        ctx.fillRect(x - 22, top - 4, 44, 16)
-        label(ctx, font, "PLAY", x, top, "#ffffff")
+        ctx.fillRect(x - flag.half - 1, top - 5, flag.half * 2 + 2, 18)
+        ctx.fillStyle = flag.color
+        ctx.fillRect(x - flag.half, top - 4, flag.half * 2, 16)
+        label(ctx, font, flag.text, x, top, "#ffffff")
         for (let i = 0; i < 6; i++) ctx.fillRect(x - 6 + i, top + 13 + i, 12 - i * 2, 1)
       } else {
         for (let i = 0; i < 8; i++) {
@@ -234,7 +241,7 @@ export default function Town({ start = START, paused, onOpen }: TownProps) {
       <canvas
         ref={canvas}
         role="img"
-        aria-label="A pixel town with a stadium and a building for each project. Use Places to open any of them from a list."
+        aria-label="A pixel town with a stadium and a building for each project. Use Find my work to open any of them from a list."
         className="[image-rendering:pixelated]"
       />
       <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4 text-center">

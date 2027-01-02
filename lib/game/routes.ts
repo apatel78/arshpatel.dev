@@ -15,18 +15,18 @@ const ROUTES: Record<RouteName, Point[]> = {
   out: [{ x: 0, z: 8 }, { x: -7, z: 9 }, { x: -7, z: 60 }],
   go: [{ x: 0, z: 80 }],
   curl: [{ x: 0, z: 13 }, { x: 5, z: 7 }],
-  corner: [{ x: 0, z: 9 }, { x: -10, z: 19 }, { x: -11, z: 60 }],
+  corner: [{ x: 0, z: 7 }, { x: -19, z: 16 }, { x: -19.5, z: 60 }],
   cross: [{ x: 0, z: 4 }, { x: 32, z: 11 }],
   post: [{ x: 0, z: 10 }, { x: 14, z: 38 }, { x: 18, z: 80 }],
   hitch: [{ x: 0, z: 7 }, { x: 1, z: 5 }],
   in: [{ x: 0, z: 10 }, { x: 34, z: 11 }],
   comeback: [{ x: 0, z: 14 }, { x: -5, z: 10 }],
   drag: [{ x: 0, z: 1.5 }, { x: 34, z: 5 }],
-  flat: [{ x: -3, z: 2 }, { x: -10, z: 4 }],
+  flat: [{ x: -3, z: 2 }, { x: -15, z: 5 }],
   wheel: [{ x: -5, z: 1 }, { x: -9, z: 5 }, { x: -9, z: 60 }],
   "out and up": [{ x: 0, z: 6 }, { x: -4, z: 6.5 }, { x: -5, z: 60 }],
   "slant and go": [{ x: 0, z: 3 }, { x: 5, z: 7 }, { x: 5, z: 60 }],
-  "post corner": [{ x: 0, z: 8 }, { x: 4, z: 13 }, { x: -6, z: 24 }, { x: -7, z: 60 }],
+  "post corner": [{ x: 0, z: 8 }, { x: 4, z: 13 }, { x: -14, z: 24 }, { x: -15, z: 60 }],
 }
 
 /** Routes that fake one way first. */
@@ -143,26 +143,30 @@ export interface Flight {
   short: number // 0 to 1, how badly it's underthrown
 }
 
-/** Everyone's position a while after the throw. Defenders read the pass, then run straight at the ball. */
-export function playersOnPass({ receivers, defense }: Plan, flight: Flight, elapsed: number) {
-  const { thrownAt, time, target, short } = flight
-  return {
-    receivers: receivers.map((receiver, i) =>
-      i === flight.receiver
-        ? receiverOnPass(receiver, thrownAt, elapsed, time, target, short)
-        : receiverAt(receiver, thrownAt + elapsed),
-    ),
-    defenders: defense.jobs.map((_, i) => {
-      const hurry = i === flight.receiver ? short : 0
-      const read = mix(flight.readTime, Math.min(flight.readTime, SHORT.readTime), hurry)
-      const from = defendersAt(receivers, defense, thrownAt + Math.min(elapsed, read))[i]
-      if (elapsed <= read) return from
-      const distance = gapBetween(from, target)
-      const run = (elapsed - read) * mix(COVERAGE.ballSpeed + MODES[defense.mode].ballSpeed, SHORT.closeSpeed, hurry)
-      const share = run >= distance ? 1 : run / distance
-      return { x: mix(from.x, target.x, share), z: mix(from.z, target.z, share) }
-    }),
-  }
+/** Everyone's position a while after the throw. */
+export const playersOnPass = (plan: Plan, flight: Flight, elapsed: number) => ({
+  receivers: plan.receivers.map((receiver, i) =>
+    i === flight.receiver
+      ? receiverOnPass(receiver, flight.thrownAt, elapsed, flight.time, flight.target, flight.short)
+      : receiverAt(receiver, flight.thrownAt + elapsed),
+  ),
+  defenders: defendersOnPass(plan, flight, elapsed),
+})
+
+/** Defenders read the pass, then run straight at the ball. */
+export function defendersOnPass({ receivers, defense }: Plan, { receiver, thrownAt, readTime, target, short }: Flight, elapsed: number): Point[] {
+  // Whoever covers the receiver sees a short one sooner.
+  const soon = mix(readTime, Math.min(readTime, SHORT.readTime), short)
+  const usual = defendersAt(receivers, defense, thrownAt + Math.min(elapsed, readTime))
+  const early = short ? defendersAt(receivers, defense, thrownAt + Math.min(elapsed, soon)) : usual
+  return usual.map((spot, i) => {
+    const [from, read, hurry] = i === receiver ? [early[i], soon, short] : [spot, readTime, 0]
+    if (elapsed <= read) return from
+    const distance = gapBetween(from, target)
+    const run = (elapsed - read) * mix(COVERAGE.ballSpeed + MODES[defense.mode].ballSpeed, SHORT.closeSpeed, hurry)
+    const share = run >= distance ? 1 : run / distance
+    return { x: mix(from.x, target.x, share), z: mix(from.z, target.z, share) }
+  })
 }
 
 /**

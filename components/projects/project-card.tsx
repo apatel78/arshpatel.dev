@@ -43,7 +43,7 @@ export function FeaturedCard({ project }: { project: Project }) {
           alt=""
           width={project.image.width}
           height={project.image.height}
-          sizes="(min-width: 768px) 768px, 100vw"
+          sizes="(min-width: 768px) 384px, 100vw"
           className="aspect-[2/1] w-full border-b border-border object-cover object-top"
         />
       )}

@@ -1,5 +1,6 @@
 import { CATCH, FIELD, LANE, MODES, SHORT } from "./config"
-import { type Flight, playersOnPass, type Plan } from "./routes"
+import { defendersAt } from "./coverage"
+import { defendersOnPass, type Flight, playersOnPass, type Plan, receiverAt } from "./routes"
 import { ballAt, type Point } from "./throw"
 
 export type Miss = "off target" | "underthrown" | "broken up" | "out of bounds"
@@ -68,7 +69,7 @@ export function inTheLane(plan: Plan, flight: Flight, arms = 0) {
   for (let t = 0.1; t < flight.time; t += 0.02) {
     const ball = ballAt(flight, t)
     if (ball.y > LANE.height || ball.z < 1) continue
-    const near = closest(ball, playersOnPass(plan, flight, t).defenders)
+    const near = closest(ball, defendersOnPass(plan, flight, t))
     if (near.distance < LANE.reach + arms) return { at: t, defender: near.index }
   }
   return null
@@ -81,19 +82,52 @@ export function lookAt(plan: Plan, flight: Flight): Look {
   return readPass(flight.target, receivers, defenders, flight.short).look
 }
 
+/** The same as asking whether it looks "open", but the slow part is skipped for most throws. */
+export function isOpen(plan: Plan, flight: Flight) {
+  const { receivers, defenders } = playersOnPass(plan, flight, flight.time)
+  return readPass(flight.target, receivers, defenders, flight.short).look === "open" && !inTheLane(plan, flight)
+}
+
+/** Who spoiled a pass, and how: from right behind the receiver, by stepping in front of the ball, or by running over to it. */
+export interface Spoiled {
+  defender: number
+  how: "behind" | "lane" | "over"
+}
+
+const HANDS = { late: 0.2, near: 1.5 } // seconds before the catch, and yards from the receiver, that reaching the ball isn't cutting it off
+const BEHIND = { across: 1.6, along: 3.5 } // yards from the receiver that count as right behind, when the ball is thrown
+
+function spoiledBy({ receivers, defense }: Plan, { receiver, thrownAt }: Flight, defender: number): Spoiled {
+  const [me, them] = [receiverAt(receivers[receiver], thrownAt), defendersAt(receivers, defense, thrownAt)[defender]]
+  const trailing = Math.abs(them.x - me.x) < BEHIND.across && Math.abs(them.z - me.z) < BEHIND.along
+  return { defender, how: trailing ? "behind" : "over" }
+}
+
+/** Whether someone in the lane got to the ball on its way, and not just as it reached the receiver. */
+function cutOff(plan: Plan, flight: Flight, { at, defender }: { at: number; defender: number }) {
+  if (flight.time - at > HANDS.late) return true
+  const { receivers, defenders } = playersOnPass(plan, flight, at)
+  const [me, them] = [receivers[flight.receiver], defenders[defender]]
+  return Math.hypot(them.x - me.x, them.z - me.z) > HANDS.near
+}
+
 /** Decides a pass as it's thrown: what happens, and how long after the throw. */
 export function settlePass(
   plan: Plan,
   flight: Flight,
   { random }: { random: () => number },
-): { result: PassResult; at: number } {
+): { result: PassResult; at: number; spoiled?: Spoiled } {
   const { arms, tight } = MODES[plan.defense.mode]
   const lane = inTheLane(plan, flight, arms)
   if (lane) {
     const roll = random()
-    if (roll < LANE.stealChance) return { result: { kind: "intercepted", defender: lane.defender }, at: lane.at }
-    if (roll < LANE.stealChance + LANE.tipChance) return { result: { kind: "incomplete", why: "broken up" }, at: lane.at }
+    const spoiled = cutOff(plan, flight, lane) ? { defender: lane.defender, how: "lane" as const } : spoiledBy(plan, flight, lane.defender)
+    if (roll < LANE.stealChance) return { result: { kind: "intercepted", defender: lane.defender }, at: lane.at, spoiled }
+    if (roll < LANE.stealChance + LANE.tipChance) return { result: { kind: "incomplete", why: "broken up" }, at: lane.at, spoiled }
   }
   const { receivers, defenders } = playersOnPass(plan, flight, flight.time)
-  return { result: resolvePass(flight.target, receivers, defenders, { random, short: flight.short, tight }), at: flight.time }
+  const result = resolvePass(flight.target, receivers, defenders, { random, short: flight.short, tight })
+  const near = closest(flight.target, defenders)
+  const fought = result.kind === "intercepted" || (result.kind === "incomplete" && near.distance < CATCH.contestRadius && result.why !== "out of bounds")
+  return { result, at: flight.time, ...(fought && { spoiled: spoiledBy(plan, flight, near.index) }) }
 }

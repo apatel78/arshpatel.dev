@@ -1,6 +1,6 @@
 import { type Carry, type Mover, startCarry } from "./carry"
 import { BACK, COVERAGE, HANDOFF, MODES, RUNS } from "./config"
-import { type Defense, defendersAt } from "./coverage"
+import { crowd, type Defense, defendersAt } from "./coverage"
 import { AGAINST, pocketAt } from "./pocket"
 import { dice } from "./rng"
 import type { Plan } from "./routes"
@@ -49,11 +49,12 @@ const squeezeOf = ({ receivers }: Plan) => 0.4 + (receivers[0].spread ?? 1) * 0.
 /** The middle of a gap before anyone moves. */
 export const gapAt = (gap: number, squeeze: number) => [-5.4, -2.7, -0.9, 0.9, 2.7, 5.4][gap] * squeeze
 
-/** Decides which gap opens. A linebacker standing in front of the called one makes it less likely. */
+/** Decides which gap opens. A linebacker standing in front of the called one makes it less likely, and so does a crowded line. */
 export function planRun(call: RunCall, plan: Plan, seed: number, stacked: boolean): Handoff {
   const roll = dice(seed * 41 + 7)
   const linebacker = defendersAt(plan.receivers, plan.defense, 0)[3]
-  const met = Math.abs(linebacker.x - gapAt(call.gap, squeezeOf(plan))) < 1.6
+  // Expecting a run, someone is always there to fill it.
+  const met = stacked || Math.abs(linebacker.x - gapAt(call.gap, squeezeOf(plan))) < 1.6
   const works = roll() < (met ? HANDOFF.opens.met : HANDOFF.opens.clear) + (RUNS[call.kind].opens ?? 0) - MODES[plan.defense.mode].runs.opens
   const next = [call.gap - 1, call.gap + 1].filter((gap) => gap >= 0 && gap <= 5)
   return { ...call, stacked, open: works ? call.gap : next[Math.floor(roll() * next.length)] }
@@ -112,8 +113,8 @@ export function readingAt({ kind, stacked }: Handoff, { receivers, defense }: Pl
   const moving = defendersAt(receivers, defense, time)
   return still.map((spot, i) => {
     const at = kind === "draw" || defense.jobs[i].kind === "rush" ? moving[i] : spot
-    if (!stacked || i < 3 || defense.jobs[i].kind === "rush") return at
-    return { x: at.x * 0.7, z: at.z * HANDOFF.crowd }
+    // On a defense that was drawn up to crowd the line, they already stand there.
+    return stacked && !defense.crowded && i >= 3 && defense.jobs[i].kind !== "rush" ? crowd(at, i) : at
   })
 }
 
