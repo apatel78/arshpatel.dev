@@ -6,9 +6,10 @@ import { dice } from "./rng"
 import { newTicket, readTicket } from "../tickets"
 import { saveScore, topScores } from "../scores"
 import { tooMany } from "../people"
+import { GET as getScores } from "../../app/api/play/scores/route"
 import { POST as postScore } from "../../app/api/play/score/route"
 
-vi.mock("next/cache", () => ({ revalidateTag: () => {} }))
+vi.mock("next/cache", () => ({ revalidateTag: () => {}, unstable_cache: (read: unknown) => read }))
 
 /** A whole run the way the game plays it, and what the browser would send. */
 function playRun(seed: number) {
@@ -136,4 +137,10 @@ it("slows down a visitor who asks too often, and nobody else", () => {
   expect(tries.filter(Boolean)).toHaveLength(1)
   expect(tooMany(from("2.2.2.2"), 1000)).toBe(false)
   expect(tooMany(from("1.1.1.1"), 62_000)).toBe(false)
+})
+
+it("doesn't let browsers or Vercel keep an old copy of the scores", async () => {
+  vi.stubEnv("DATABASE_URL", "")
+  expect((await getScores()).headers.get("Cache-Control")).toBe("no-store")
+  vi.unstubAllEnvs()
 })
